@@ -495,3 +495,38 @@ async fn execute(engine: &KachdEngine, command: FfiCommand) -> Value {
     assert!(response.ok, "{:?}", response.error);
     response.data.unwrap()
 }
+
+#[test]
+fn forgetting_one_account_removes_its_device_records_and_keeps_the_other_account() {
+    let dir = TempDir::new();
+    let origin: Origin = "https://example.com".parse().unwrap();
+    let key = storage_key(43);
+    let store = Arc::new(LocalStore::open(dir.path(), origin.clone(), &key).unwrap());
+    let (leaving, remaining, target) = (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
+    let leaving_device = MlsManager::new(store.clone(), leaving).unwrap().device_id();
+    let remaining_device = MlsManager::new(store.clone(), remaining).unwrap().device_id();
+    for user in [leaving, remaining] {
+        store.put_draft(user, target, "draft").unwrap();
+        store.put_cache(user, "list", &json!(["cached"])).unwrap();
+        store.put_session(user, &json!({"name":"session"})).unwrap();
+    }
+    let db = rusqlite::Connection::open(store.path()).unwrap();
+    for (user, device) in [(leaving, leaving_device), (remaining, remaining_device)] {
+        db.execute("INSERT INTO records (scope,bucket,name,sealed) VALUES (?1,'mls','scope-test',X'01')", [format!("{user}:{device}")]).unwrap();
+    }
+    store.forget_account(leaving).unwrap();
+    store.forget_account(leaving).unwrap();
+    let scoped: Vec<String> = db.prepare("SELECT scope FROM records WHERE bucket='mls' AND name='scope-test'").unwrap()
+        .query_map([], |row| row.get(0)).unwrap().collect::<Result<_,_>>().unwrap();
+    assert_eq!(scoped, vec![format!("{remaining}:{remaining_device}")]);
+    drop(store);
+    let store = Arc::new(LocalStore::open(dir.path(), origin, &key).unwrap());
+    assert!(store.session::<Value>(leaving).unwrap().is_none());
+    assert!(store.draft(leaving, target).unwrap().is_none());
+    assert!(store.cache::<Value>(leaving, "list").unwrap().is_none());
+    assert_ne!(MlsManager::new(store.clone(), leaving).unwrap().device_id(), leaving_device);
+    assert_eq!(MlsManager::new(store.clone(), remaining).unwrap().device_id(), remaining_device);
+    assert_eq!(store.draft(remaining, target).unwrap().as_deref(), Some("draft"));
+    assert!(store.cache::<Value>(remaining, "list").unwrap().is_some());
+    assert!(store.session::<Value>(remaining).unwrap().is_some());
+}

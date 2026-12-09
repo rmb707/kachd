@@ -696,6 +696,12 @@ sealed class Command {
     data object Logout : Command()
 
     @Serializable
+    @SerialName("forget_local_account")
+    data class ForgetLocalAccount(
+        @SerialName("account_id") val accountId: String,
+    ) : Command()
+
+    @Serializable
     @SerialName("bootstrap")
     data object Bootstrap : Command()
 

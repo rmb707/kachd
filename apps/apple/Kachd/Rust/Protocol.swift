@@ -602,6 +602,7 @@ enum Command: Encodable {
     case register(request: RegisterRequest)
     case login(request: LoginRequest)
     case logout
+    case forgetLocalAccount(accountId: String)
     case bootstrap
     case homeActivity
     case discoverCommunities(query: String?, topic: String?)
@@ -690,6 +691,9 @@ enum Command: Encodable {
             try wire.encode(request, forKey: WireKey("request"))
         case .logout:
             try wire.encode("logout", forKey: WireKey("op"))
+        case let .forgetLocalAccount(accountId):
+            try wire.encode("forget_local_account", forKey: WireKey("op"))
+            try wire.encode(accountId, forKey: WireKey("account_id"))
         case .bootstrap:
             try wire.encode("bootstrap", forKey: WireKey("op"))
         case .homeActivity:
