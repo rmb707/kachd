@@ -304,6 +304,10 @@ final class KachdEngine: ObservableObject {
     func start() async {
         await bridge.reset(generation)
         guard let url = try? Self.canonical(origin) else { return }
+        if UserDefaults.standard.dictionary(forKey: deletionMarker(url)) != nil {
+            do { try await configure(url) }
+            catch { self.error = "Unable to finish removing this account’s local data. Try again from this server."; return }
+        }
         guard let saved = try? KeychainStore.read(url, "session") else { return }
         do {
             try await configure(url)
@@ -386,6 +390,42 @@ final class KachdEngine: ObservableObject {
         let directory = root.appendingPathComponent("Kachd/\(digest)", isDirectory: true)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         try await call(.configureInstance(baseUrl: base, storageDir: directory.path, storageKeyB64: KeychainStore.storageKey(base)))
+        try await finishPendingDeletion(base)
+    }
+
+    private func deletionMarker(_ base: String) -> String { "deletedAccount:" + base }
+
+    private func tokenFingerprint(_ value: String) -> String {
+        SHA256.hash(data: Data(value.utf8)).map { String(format: "%02x", $0) }.joined()
+    }
+
+    private func finishPendingDeletion(_ base: String) async throws {
+        let key = deletionMarker(base)
+        guard let marker = UserDefaults.standard.dictionary(forKey: key),
+              let account = marker["account"] as? String, let fingerprint = marker["sessionHash"] as? String else { return }
+        try await call(.forgetLocalAccount(accountId: account))
+        if let saved = try KeychainStore.read(base, "session"), tokenFingerprint(saved) == fingerprint {
+            try KeychainStore.removeToken(base)
+        }
+        UserDefaults.standard.removeObject(forKey: key)
+    }
+
+    func deleteAccount(confirming username: String) async throws {
+        guard let account = bootstrap?.user, let saved = token else { throw ClientFailure("Sign in to continue.") }
+        let base = origin
+        try await rest("/api/v1/account", method: "DELETE", body: JSONEncoder().encode(["confirmUsername": username]))
+        UserDefaults.standard.set(["account": account.id, "sessionHash": tokenFingerprint(saved)], forKey: deletionMarker(base))
+        polling?.cancel()
+        realtimeConnected = false
+        token = nil
+        bootstrap = nil
+        voiceChannel = nil
+        activeCall = nil
+        generation = UUID()
+        await bridge.reset(generation)
+        await connectAudio(nil)
+        do { try await finishPendingDeletion(base) }
+        catch { self.error = "Your account was deleted. This device will retry local cleanup the next time it opens this server." }
     }
 
     func login(_ command: Command, at base: String) async throws {

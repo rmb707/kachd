@@ -320,6 +320,13 @@ impl KachdEngine {
                 drop(session);
                 api.logout().await
             }
+            ForgetLocalAccount { account_id } => {
+                if instance.session.as_ref().is_some_and(|session| session.account == account_id) {
+                    instance.session = None;
+                }
+                instance.store.forget_account(account_id)?;
+                Ok(serde_json::Value::Null)
+            }
             ConnectRealtime => {
                 let session = instance
                     .session
@@ -854,6 +861,7 @@ impl Instance {
             | Login { .. }
             | PreviewInvite { .. }
             | Logout
+            | ForgetLocalAccount { .. }
             | ConnectRealtime => unreachable!("dispatched before account routing"),
         }
     }

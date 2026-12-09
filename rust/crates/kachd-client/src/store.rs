@@ -142,6 +142,15 @@ impl LocalStore {
         self.delete(&account.to_string(), "session", "metadata")
     }
 
+    /// The device-scoped MLS records use "<account UUID>:<device>" in the same database.
+    pub fn forget_account(&self, account: Uuid) -> Result<()> {
+        self.connection.lock().execute(
+            "DELETE FROM records WHERE scope = ?1 OR scope GLOB (?1 || ':*')",
+            [account.to_string()],
+        )?;
+        Ok(())
+    }
+
     pub fn put_draft(&self, account: Uuid, target: Uuid, text: &str) -> Result<()> {
         self.put(&account.to_string(), "draft", &target.to_string(), &text)
     }

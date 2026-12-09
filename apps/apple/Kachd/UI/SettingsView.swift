@@ -7,6 +7,7 @@ struct SettingsView: View {
     @State private var status = "online"
     @State private var customStatus = ""
     @State private var changingPassword = false
+    @State private var deletingAccount = false
     @State private var confirm = false
     @State private var changeServer = false
     @State private var enrolling = false
@@ -32,6 +33,9 @@ struct SettingsView: View {
             Text(engine.origin)
         }
         .sheet(isPresented: $changingPassword) { ChangePasswordView() }
+        .sheet(isPresented: $deletingAccount) {
+            if let username = engine.bootstrap?.user.username { DeleteAccountView(username: username) }
+        }
         .sheet(isPresented: $enrolling) { MlsEnrollmentView() }
         .confirmationDialog("Revoke Session", isPresented: Binding(
             get: { revoke != nil }, set: { if !$0 { revoke = nil } }), titleVisibility: .visible, presenting: revoke) { device in
@@ -117,6 +121,10 @@ struct SettingsView: View {
             Button("Sign Out", role: .destructive) { changeServer = false; confirm = true }
                 .buttonStyle(KachdButtonStyle(.danger))
         }
+        SettingsPanel(title: "Account deletion", icon: "person.crop.circle.badge.minus") {
+            Button("Delete Account", role: .destructive) { deletingAccount = true }
+                .buttonStyle(KachdButtonStyle(.danger))
+        }
     }
 
     @ViewBuilder private var mlsStatus: some View {
@@ -160,6 +168,38 @@ private struct TrustedSecureDevice: Decodable, Identifiable {
     let platform: String
     let status: String
     var id: String { deviceId }
+}
+
+private struct DeleteAccountView: View {
+    @EnvironmentObject private var engine: KachdEngine
+    @Environment(\.dismiss) private var dismiss
+    let username: String
+    @State private var confirmation = ""
+    @State private var deleting = false
+    @State private var failure: String?
+
+    var body: some View {
+        SheetPage(title: "Delete Account") {
+            Text("Permanently delete @\(username) from \(engine.origin). This removes your messages, files and devices and signs you out everywhere on this server.")
+            Text("Communities where you are the only member will be deleted. In a shared community you own, the longest-serving active administrator becomes its owner.")
+                .foregroundStyle(KachdTheme.inkSecondary)
+            Text("Enter your username to confirm.")
+            TextField("Username", text: $confirmation).field().autocorrectionDisabled()
+            if let failure { InlineError(message: failure) { self.failure = nil } }
+            Button("Permanently Delete Account", role: .destructive) {
+                guard !deleting else { return }
+                deleting = true
+                failure = nil
+                Task {
+                    do { try await engine.deleteAccount(confirming: confirmation); dismiss() }
+                    catch { failure = error.localizedDescription; deleting = false }
+                }
+            }
+            .buttonStyle(KachdButtonStyle(.danger)).disabled(deleting || confirmation != username)
+            Button("Cancel") { dismiss() }.buttonStyle(KachdButtonStyle(.secondary)).disabled(deleting)
+        }
+        .interactiveDismissDisabled(deleting)
+    }
 }
 
 private struct ChangePasswordView: View {
