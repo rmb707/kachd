@@ -1,0 +1,74 @@
+name: Windows release launch
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Published Kachd version (for example 0.9.0)
+        required: true
+        type: string
+      executable_sha256:
+        description: SHA-256 of the standalone executable from the release
+        required: true
+        type: string
+
+permissions: {}
+
+jobs:
+  launch:
+    runs-on: windows-2022
+    timeout-minutes: 8
+    steps:
+      - name: Verify both downloads and launch the released app
+        shell: pwsh
+        env:
+          RELEASE_VERSION: ${{ inputs.version }}
+          RELEASE_SHA256: ${{ inputs.executable_sha256 }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($env:RELEASE_VERSION -notmatch '^\d+\.\d+\.\d+$' -or $env:RELEASE_SHA256 -notmatch '^[a-fA-F0-9]{64}$') {
+            throw 'Provide a release version and an executable SHA-256.'
+          }
+          $name = "Kachd_$($env:RELEASE_VERSION)_x64.exe"
+          $zipName = "Kachd_$($env:RELEASE_VERSION)_windows_x64.zip"
+          $executable = Join-Path $env:RUNNER_TEMP $name
+          $archive = Join-Path $env:RUNNER_TEMP $zipName
+          Invoke-WebRequest "https://kachd.com/api/download/$name" -OutFile $executable
+          Invoke-WebRequest "https://kachd.com/api/download/$zipName" -OutFile $archive
+          if ((Get-FileHash $executable -Algorithm SHA256).Hash -ne $env:RELEASE_SHA256) {
+            throw 'The standalone executable differs from the published digest.'
+          }
+
+          $zip = [IO.Compression.ZipFile]::OpenRead($archive)
+          try {
+            $entry = $zip.GetEntry($name)
+            if (-not $entry) { throw 'The executable is missing from the ZIP.' }
+            $stream = $entry.Open()
+            try {
+              $digest = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($stream))
+              if ($digest -ne $env:RELEASE_SHA256) { throw 'The ZIP contains a different executable.' }
+            } finally { $stream.Dispose() }
+          } finally { $zip.Dispose() }
+
+          $signature = (Get-AuthenticodeSignature $executable).Status
+          $app = Start-Process -FilePath $executable -PassThru
+          try {
+            $deadline = [DateTime]::UtcNow.AddSeconds(60)
+            do {
+              Start-Sleep -Milliseconds 500
+              $app.Refresh()
+              if ($app.HasExited) { throw "Kachd exited before opening a window (code $($app.ExitCode))." }
+              $ready = $app.MainWindowHandle -ne 0 -and $app.MainWindowTitle -eq 'Kachd' -and $app.Responding
+            } until ($ready -or [DateTime]::UtcNow -ge $deadline)
+            if (-not $ready) { throw 'A responsive Kachd window did not open.' }
+            Start-Sleep -Seconds 3
+            $app.Refresh()
+            if ($app.HasExited -or -not $app.Responding -or $app.MainWindowHandle -eq 0) {
+              throw 'The Kachd window closed or stopped responding after startup.'
+            }
+            "Both packages contain SHA-256 $digest. The Kachd window opened and responded on Windows. Authenticode status: $signature." |
+              Tee-Object -FilePath $env:GITHUB_STEP_SUMMARY -Append
+          } finally {
+            if (-not $app.HasExited) { Stop-Process -Id $app.Id }
+            $app.Dispose()
+          }
