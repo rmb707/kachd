@@ -11,6 +11,10 @@ on:
         description: SHA-256 of the standalone executable from the release
         required: true
         type: string
+      software_opengl:
+        description: Supply an OpenGL driver on the GPU-free runner
+        type: boolean
+        default: true
 
 permissions: {}
 
@@ -19,11 +23,26 @@ jobs:
     runs-on: windows-2022
     timeout-minutes: 8
     steps:
+      - name: Provide software OpenGL for the release
+        if: inputs.software_opengl
+        shell: pwsh
+        run: |
+          $archive = Join-Path $env:RUNNER_TEMP 'mesa.7z'
+          $dir = Join-Path $env:RUNNER_TEMP 'mesa'
+          Invoke-WebRequest 'https://github.com/pal1000/mesa-dist-win/releases/download/26.0.3/mesa3d-26.0.3-release-msvc.7z' -OutFile $archive
+          if ((Get-FileHash $archive).Hash -ne 'de1ec45c906164de2c046288a8969e83cf2d51d031dc8dfd1f9371bb31cd6755') {
+            throw 'The Mesa release archive differs from its published digest.'
+          }
+          & 7z x $archive "-o$dir" 'x64/*' -y | Out-Null
+          if ($LASTEXITCODE -ne 0) { throw 'Could not unpack the Mesa driver.' }
+          $driver = Get-Item "$dir/x64/opengl32.dll" -ErrorAction Stop
+          Copy-Item "$($driver.DirectoryName)/*.dll" $env:RUNNER_TEMP
       - name: Verify both downloads and launch the released app
         shell: pwsh
         env:
           RELEASE_VERSION: ${{ inputs.version }}
           RELEASE_SHA256: ${{ inputs.executable_sha256 }}
+          SOFTWARE_OPENGL: ${{ inputs.software_opengl }}
         run: |
           $ErrorActionPreference = 'Stop'
           if ($env:RELEASE_VERSION -notmatch '^\d+\.\d+\.\d+$' -or $env:RELEASE_SHA256 -notmatch '^[a-fA-F0-9]{64}$') {
@@ -70,7 +89,7 @@ jobs:
             if ($app.HasExited -or -not $app.Responding -or $app.MainWindowHandle -eq 0) {
               throw 'The Kachd window closed or stopped responding after startup.'
             }
-            "Both packages contain SHA-256 $digest. The Kachd window opened and responded on Windows. Authenticode status: $signature." |
+            "Both packages contain SHA-256 $digest. The Kachd window opened and responded on Windows. Test-provided software OpenGL: $env:SOFTWARE_OPENGL. Authenticode status: $signature." |
               Tee-Object -FilePath $env:GITHUB_STEP_SUMMARY -Append
           } finally {
             if (-not $app.HasExited) { Stop-Process -Id $app.Id }
