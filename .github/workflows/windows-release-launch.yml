@@ -33,8 +33,9 @@ jobs:
           $zipName = "Kachd_$($env:RELEASE_VERSION)_windows_x64.zip"
           $executable = Join-Path $env:RUNNER_TEMP $name
           $archive = Join-Path $env:RUNNER_TEMP $zipName
-          Invoke-WebRequest "https://kachd.com/api/download/$name" -OutFile $executable
-          Invoke-WebRequest "https://kachd.com/api/download/$zipName" -OutFile $archive
+          $release = "https://github.com/rmb707/kachd/releases/download/desktop-v$($env:RELEASE_VERSION)"
+          Invoke-WebRequest "$release/$name" -OutFile $executable
+          Invoke-WebRequest "$release/$zipName" -OutFile $archive
           if ((Get-FileHash $executable -Algorithm SHA256).Hash -ne $env:RELEASE_SHA256) {
             throw 'The standalone executable differs from the published digest.'
           }
