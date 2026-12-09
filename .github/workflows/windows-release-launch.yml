@@ -10,6 +10,13 @@ on:
       executable_sha256:
         description: SHA-256 of the standalone executable from the release
         type: string
+      signer_sha256:
+        description: Expected SHA-256 fingerprint of the release signing certificate
+        type: string
+      from_draft:
+        description: Download the staged release assets before publication
+        type: boolean
+        default: false
       software_opengl:
         description: Supply an OpenGL driver on the GPU-free runner
         type: boolean
@@ -23,10 +30,48 @@ permissions:
   contents: read
 
 jobs:
+  fetch_draft:
+    if: inputs.from_draft && !inputs.build_from_source
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # GitHub restricts access to draft releases to callers with push access.
+    # This isolated job downloads assets. It never executes them.
+    permissions:
+      contents: write
+    steps:
+      - name: Download the two staged Windows packages
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          [[ "$RELEASE_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          tag="desktop-v${RELEASE_VERSION}"
+          [[ "$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)" == true ]]
+          gh release download "$tag" --repo "$GITHUB_REPOSITORY" --dir staged \
+            --pattern "Kachd_${RELEASE_VERSION}_x64.exe" --pattern "Kachd_${RELEASE_VERSION}_windows_x64.zip"
+      - name: Pass the packages to the read-only launch job
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: staged-windows-packages
+          path: staged/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
+
   launch:
+    needs: fetch_draft
+    if: always() && !cancelled() && (needs.fetch_draft.result == 'success' || (!inputs.from_draft && needs.fetch_draft.result == 'skipped'))
     runs-on: windows-2022
     timeout-minutes: 60
     steps:
+      - name: Retrieve the staged packages
+        if: inputs.from_draft
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: staged-windows-packages
+          path: ${{ runner.temp }}
       - name: Check out the candidate source
         if: inputs.build_from_source
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -74,6 +119,8 @@ jobs:
           RELEASE_SHA256: ${{ steps.candidate.outputs.sha256 || inputs.executable_sha256 }}
           SOFTWARE_OPENGL: ${{ inputs.software_opengl && !inputs.build_from_source }}
           BUILD_FROM_SOURCE: ${{ inputs.build_from_source }}
+          FROM_DRAFT: ${{ inputs.from_draft }}
+          SIGNER_SHA256: ${{ inputs.signer_sha256 }}
         run: |
           $ErrorActionPreference = 'Stop'
           if ($env:RELEASE_VERSION -notmatch '^\d+\.\d+\.\d+$' -or $env:RELEASE_SHA256 -notmatch '^[a-fA-F0-9]{64}$') {
@@ -83,7 +130,7 @@ jobs:
           $zipName = "Kachd_$($env:RELEASE_VERSION)_windows_x64.zip"
           $executable = Join-Path $env:RUNNER_TEMP $name
           $archive = Join-Path $env:RUNNER_TEMP $zipName
-          if ($env:BUILD_FROM_SOURCE -ne 'true') {
+          if ($env:BUILD_FROM_SOURCE -ne 'true' -and $env:FROM_DRAFT -ne 'true') {
             $release = "https://github.com/rmb707/kachd/releases/download/desktop-v$($env:RELEASE_VERSION)"
             Invoke-WebRequest "$release/$name" -OutFile $executable
             Invoke-WebRequest "$release/$zipName" -OutFile $archive
@@ -103,7 +150,16 @@ jobs:
             } finally { $stream.Dispose() }
           } finally { $zip.Dispose() }
 
-          $signature = (Get-AuthenticodeSignature $executable).Status
+          $auth = Get-AuthenticodeSignature -LiteralPath $executable
+          $signature = $auth.Status
+          if ($env:SIGNER_SHA256) {
+            if ($env:SIGNER_SHA256 -notmatch '^[a-fA-F0-9]{64}$' -or -not $auth.SignerCertificate -or -not $auth.TimeStamperCertificate) {
+              throw 'Expected a publisher certificate and a timestamp.'
+            }
+            $publisher = $auth.SignerCertificate.GetCertHashString([Security.Cryptography.HashAlgorithmName]::SHA256)
+            if ($publisher -ne $env:SIGNER_SHA256) { throw 'Unexpected signing certificate.' }
+            "Publisher $publisher. Stock Windows reported $signature. Timestamp authority $($auth.TimeStamperCertificate.Subject)."
+          }
           $stdout = Join-Path $env:RUNNER_TEMP 'kachd-stdout.log'
           $stderr = Join-Path $env:RUNNER_TEMP 'kachd-stderr.log'
           Get-CimInstance Win32_VideoController | Select-Object Name, DriverVersion | Format-Table
@@ -128,6 +184,32 @@ jobs:
             if (-not $app.HasExited) { Stop-Process -Id $app.Id }
             $app.Dispose()
             Get-Content $stdout, $stderr -Tail 40
+          }
+      - name: Verify Authenticode with the pinned publisher after the stock launch
+        if: inputs.signer_sha256 != ''
+        shell: pwsh
+        env:
+          RELEASE_VERSION: ${{ inputs.version }}
+          SIGNER_SHA256: ${{ inputs.signer_sha256 }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $exe = Join-Path $env:RUNNER_TEMP "Kachd_$($env:RELEASE_VERSION)_x64.exe"
+          $cert = (Get-AuthenticodeSignature -LiteralPath $exe).SignerCertificate
+          if ($cert.GetCertHashString([Security.Cryptography.HashAlgorithmName]::SHA256) -ne $env:SIGNER_SHA256) {
+            throw 'Unexpected signing certificate.'
+          }
+          $store = [Security.Cryptography.X509Certificates.X509Store]::new('Root', 'CurrentUser')
+          $store.Open('ReadWrite')
+          $add = -not ($store.Certificates | Where-Object Thumbprint -eq $cert.Thumbprint)
+          try {
+            if ($add) { $store.Add($cert) }
+            $auth = Get-AuthenticodeSignature -LiteralPath $exe
+            if ($auth.Status -ne 'Valid') { throw "Authenticode verification failed: $($auth.StatusMessage)" }
+            "Windows validated the timestamped Authenticode signature against pinned publisher $($env:SIGNER_SHA256)." |
+              Tee-Object -FilePath $env:GITHUB_STEP_SUMMARY -Append
+          } finally {
+            if ($add) { $store.Remove($cert) }
+            $store.Close()
           }
       - name: Save the tested candidate
         if: inputs.build_from_source
