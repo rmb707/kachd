@@ -52,7 +52,10 @@ jobs:
           } finally { $zip.Dispose() }
 
           $signature = (Get-AuthenticodeSignature $executable).Status
-          $app = Start-Process -FilePath $executable -PassThru
+          $stdout = Join-Path $env:RUNNER_TEMP 'kachd-stdout.log'
+          $stderr = Join-Path $env:RUNNER_TEMP 'kachd-stderr.log'
+          Get-CimInstance Win32_VideoController | Select-Object Name, DriverVersion | Format-Table
+          $app = Start-Process -FilePath $executable -PassThru -RedirectStandardOutput $stdout -RedirectStandardError $stderr
           try {
             $deadline = [DateTime]::UtcNow.AddSeconds(60)
             do {
@@ -72,4 +75,5 @@ jobs:
           } finally {
             if (-not $app.HasExited) { Stop-Process -Id $app.Id }
             $app.Dispose()
+            Get-Content $stdout, $stderr -Tail 40
           }
