@@ -1,9 +1,10 @@
 # kachd-desktop
 
 Native Kachd desktop app for **Linux, Windows and macOS**, written in Rust with
-[`egui`/`eframe`](https://github.com/emilk/egui). There is no WebView and no Electron:
-the UI is drawn on the GPU through OpenGL, and it talks to any `kachd-server` over REST
-and a WebSocket using the shared `kachd-protocol` types.
+[`egui`/`eframe`](https://github.com/emilk/egui). Windows uses wgpu with Direct3D 12
+support, including the Windows software renderer. Linux and macOS use OpenGL.
+The app talks to any `kachd-server` over REST and a WebSocket using the shared
+`kachd-protocol` types.
 
 ## Run
 
@@ -85,5 +86,5 @@ tests/           headless render tests + HTTP tests against an in-process server
 * Voice/video: joining a channel or call is signalled to the server, but audio and video media
   (LiveKit) are not implemented in this build.
 * The device token is stored in the config file, not the OS keychain.
-* Only Linux x64 has been built and run by the maintainers so far; Windows and macOS are
-  expected to build but are unverified.
+* The Windows release launch workflow checks that the ZIP contains the standalone executable
+  and that Kachd opens a responsive window. The public Apple silicon package uses the SwiftUI client.
