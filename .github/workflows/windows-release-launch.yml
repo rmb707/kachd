@@ -9,22 +9,52 @@ on:
         type: string
       executable_sha256:
         description: SHA-256 of the standalone executable from the release
-        required: true
         type: string
       software_opengl:
         description: Supply an OpenGL driver on the GPU-free runner
         type: boolean
         default: true
+      build_from_source:
+        description: Build this revision and test it with the stock Windows graphics stack
+        type: boolean
+        default: false
 
-permissions: {}
+permissions:
+  contents: read
 
 jobs:
   launch:
     runs-on: windows-2022
-    timeout-minutes: 8
+    timeout-minutes: 60
     steps:
+      - name: Check out the candidate source
+        if: inputs.build_from_source
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Build and package the Windows candidate
+        id: candidate
+        if: inputs.build_from_source
+        shell: pwsh
+        env:
+          RELEASE_VERSION: ${{ inputs.version }}
+          KACHD_DEFAULT_SERVER_URL: https://api.kachd.com
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $metadata = cargo metadata --locked --no-deps --format-version 1 --manifest-path rust/Cargo.toml | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0) { throw 'Could not read the Rust workspace.' }
+          $version = ($metadata.packages | Where-Object name -eq 'kachd-desktop').version
+          if ($version -ne $env:RELEASE_VERSION) { throw "The desktop crate version is $version." }
+          cargo build --locked --release --manifest-path rust/Cargo.toml --package kachd-desktop
+          if ($LASTEXITCODE -ne 0) { throw 'The native Windows build failed.' }
+          $exe = Join-Path $env:RUNNER_TEMP "Kachd_${version}_x64.exe"
+          $archive = Join-Path $env:RUNNER_TEMP "Kachd_${version}_windows_x64.zip"
+          Copy-Item (Join-Path $metadata.target_directory 'release/kachd-desktop.exe') $exe
+          Compress-Archive -LiteralPath $exe -DestinationPath $archive -CompressionLevel Optimal
+          "sha256=$((Get-FileHash $exe).Hash)" >> $env:GITHUB_OUTPUT
+          "archive=$archive" >> $env:GITHUB_OUTPUT
       - name: Provide software OpenGL for the release
-        if: inputs.software_opengl
+        if: inputs.software_opengl && !inputs.build_from_source
         shell: pwsh
         run: |
           $archive = Join-Path $env:RUNNER_TEMP 'mesa.7z'
@@ -37,12 +67,13 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Could not unpack the Mesa driver.' }
           $driver = Get-Item "$dir/x64/opengl32.dll" -ErrorAction Stop
           Copy-Item "$($driver.DirectoryName)/*.dll" $env:RUNNER_TEMP
-      - name: Verify both downloads and launch the released app
+      - name: Verify both packages and launch Kachd
         shell: pwsh
         env:
           RELEASE_VERSION: ${{ inputs.version }}
-          RELEASE_SHA256: ${{ inputs.executable_sha256 }}
-          SOFTWARE_OPENGL: ${{ inputs.software_opengl }}
+          RELEASE_SHA256: ${{ steps.candidate.outputs.sha256 || inputs.executable_sha256 }}
+          SOFTWARE_OPENGL: ${{ inputs.software_opengl && !inputs.build_from_source }}
+          BUILD_FROM_SOURCE: ${{ inputs.build_from_source }}
         run: |
           $ErrorActionPreference = 'Stop'
           if ($env:RELEASE_VERSION -notmatch '^\d+\.\d+\.\d+$' -or $env:RELEASE_SHA256 -notmatch '^[a-fA-F0-9]{64}$') {
@@ -52,9 +83,11 @@ jobs:
           $zipName = "Kachd_$($env:RELEASE_VERSION)_windows_x64.zip"
           $executable = Join-Path $env:RUNNER_TEMP $name
           $archive = Join-Path $env:RUNNER_TEMP $zipName
-          $release = "https://github.com/rmb707/kachd/releases/download/desktop-v$($env:RELEASE_VERSION)"
-          Invoke-WebRequest "$release/$name" -OutFile $executable
-          Invoke-WebRequest "$release/$zipName" -OutFile $archive
+          if ($env:BUILD_FROM_SOURCE -ne 'true') {
+            $release = "https://github.com/rmb707/kachd/releases/download/desktop-v$($env:RELEASE_VERSION)"
+            Invoke-WebRequest "$release/$name" -OutFile $executable
+            Invoke-WebRequest "$release/$zipName" -OutFile $archive
+          }
           if ((Get-FileHash $executable -Algorithm SHA256).Hash -ne $env:RELEASE_SHA256) {
             throw 'The standalone executable differs from the published digest.'
           }
@@ -96,3 +129,11 @@ jobs:
             $app.Dispose()
             Get-Content $stdout, $stderr -Tail 40
           }
+      - name: Save the tested candidate
+        if: inputs.build_from_source
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: windows-candidate
+          path: ${{ steps.candidate.outputs.archive }}
+          compression-level: 0
+          retention-days: 1
