@@ -1,0 +1,13 @@
+Kachd
+Copyright (c) 2026 NorfBay LLC
+
+This product includes software developed by NorfBay LLC and Kachd Contributors.
+Licensed under the Apache License, Version 2.0 (see LICENSE).
+
+Third-party assets:
+- Inter typeface (assets/brand/Inter.ttf) — SIL Open Font License 1.1 (assets/brand/Inter-OFL.txt)
+- Space Grotesk typeface (assets/brand/SpaceGrotesk.ttf) — SIL Open Font License 1.1 (assets/brand/SpaceGrotesk-OFL.txt)
+
+"Kachd", "NorfBay", and associated logos and brand marks are trademarks of NorfBay LLC.
+The self-hostable Rust server is distributed separately under AGPL-3.0-only at:
+https://github.com/rmb707/kachd-server

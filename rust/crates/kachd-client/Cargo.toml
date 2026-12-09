@@ -1,0 +1,38 @@
+[package]
+name = "kachd-client"
+description = "Shared Kachd Rust client engine (HTTP + WebSocket + SQLite + OpenMLS + legacy DM reader)"
+version.workspace = true
+edition.workspace = true
+rust-version = "1.91"
+publish.workspace = true
+authors.workspace = true
+license = "Apache-2.0"
+
+[dependencies]
+kachd-protocol.workspace = true
+kachd-secure-native.workspace = true
+kachd-secure-core-spike.workspace = true
+kachd-legacy-reader.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+uuid.workspace = true
+chrono.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+tokio.workspace = true
+base64.workspace = true
+sha2.workspace = true
+zeroize.workspace = true
+url.workspace = true
+rand.workspace = true
+
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls-webpki-roots", "multipart"] }
+tokio-tungstenite = { version = "0.26", default-features = false, features = ["connect", "rustls-tls-webpki-roots"] }
+futures-util = "0.3"
+rusqlite = { version = "0.32", features = ["bundled"] }
+parking_lot = "0.12"
+aes-gcm = "0.10"
+ed25519-dalek = { version = "2", features = ["zeroize"] }
+
+[dev-dependencies]
+anyhow.workspace = true

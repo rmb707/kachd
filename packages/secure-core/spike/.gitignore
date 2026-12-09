@@ -1,0 +1,4 @@
+# build outputs (regenerate with scripts/build-wasm.sh and the fixture example)
+pkg-*/
+web/fixtures/*.bin
+target/

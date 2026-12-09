@@ -1,0 +1,49 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/kachd-protocol",
+    "crates/kachd-client",
+    "crates/kachd-ffi",
+    "crates/kachd-desktop",
+]
+
+[workspace.package]
+version = "0.9.0"
+edition = "2021"
+rust-version = "1.88"
+publish = false
+authors = ["Kachd Contributors"]
+
+[workspace.dependencies]
+kachd-protocol = { path = "crates/kachd-protocol" }
+kachd-client = { path = "crates/kachd-client" }
+kachd-secure-native = { path = "../packages/secure-core/native" }
+# The audited OpenMLS 0.9 engine underneath secure-core/native (no raw wasm surface).
+kachd-secure-core-spike = { path = "../packages/secure-core/spike", default-features = false }
+kachd-legacy-reader = { path = "../packages/kachd_native/native" }
+
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+uuid = { version = "1", features = ["v4", "serde"] }
+chrono = { version = "0.4", features = ["serde", "clock"] }
+thiserror = "2"
+anyhow = "1"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
+tokio = { version = "1", features = ["full"] }
+base64 = "0.22"
+sha2 = "0.10"
+hmac = "0.12"
+hex = "0.4"
+zeroize = { version = "1", features = ["derive"] }
+url = { version = "2", features = ["serde"] }
+rand = "0.8"
+
+[profile.dev.package."*"]
+opt-level = 2
+
+[profile.release]
+panic = "unwind"
+lto = "thin"
+codegen-units = 1
+strip = true

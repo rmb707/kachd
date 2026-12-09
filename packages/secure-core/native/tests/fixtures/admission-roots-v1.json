@@ -1,0 +1,324 @@
+{
+  "syntheticOnly": true,
+  "domain": "kachd/revocation-admissions/v1\\0",
+  "initial": {
+    "root": "k_m1cGNH9oVsUcuOczHNgCEhkzlK4ril5uVtB2tP1BQ",
+    "count": 0
+  },
+  "cases": [
+    {
+      "name": "empty initial",
+      "input": {
+        "root": "k_m1cGNH9oVsUcuOczHNgCEhkzlK4ril5uVtB2tP1BQ",
+        "count": 0,
+        "entries": []
+      },
+      "valid": true,
+      "expected": {
+        "root": "k_m1cGNH9oVsUcuOczHNgCEhkzlK4ril5uVtB2tP1BQ",
+        "count": 0
+      }
+    },
+    {
+      "name": "single admission",
+      "input": {
+        "root": "k_m1cGNH9oVsUcuOczHNgCEhkzlK4ril5uVtB2tP1BQ",
+        "count": 0,
+        "entries": [
+          "ALcirRBYxJZfVm2XyVxOxmJ1d06dZoTyEzV4m5kzaiE"
+        ]
+      },
+      "valid": true,
+      "expected": {
+        "root": "obWPJ_hCEngZqUPB2jH7BYM1G8wDt1Ews63a8byBTcA",
+        "count": 1
+      }
+    },
+    {
+      "name": "two sorted admissions",
+      "input": {
+        "root": "k_m1cGNH9oVsUcuOczHNgCEhkzlK4ril5uVtB2tP1BQ",
+        "count": 0,
+        "entries": [
+          "ALcirRBYxJZfVm2XyVxOxmJ1d06dZoTyEzV4m5kzaiE",
+          "AMbTSJhEm6kVY6s21ISm515NXXt90dhN6gSdnoOdlRg"
+        ]
+      },
+      "valid": true,
+      "expected": {
+        "root": "ywQim0kL19gFrye5C2WLAWr9HkdjPxPK8l21iKV6lpk",
+        "count": 2
+      }
+    },
+    {
+      "name": "second signed batch",
+      "input": {
+        "root": "obWPJ_hCEngZqUPB2jH7BYM1G8wDt1Ews63a8byBTcA",
+        "count": 1,
+        "entries": [
+          "AMbTSJhEm6kVY6s21ISm515NXXt90dhN6gSdnoOdlRg"
+        ]
+      },
+      "valid": true,
+      "expected": {
+        "root": "prC1ha9lpsYoVW5G5Wx4NhfFoTkvGrDnnO4cuDz_Rlw",
+        "count": 2
+      }
+    },
+    {
+      "name": "maximum batch",
+      "input": {
+        "root": "k_m1cGNH9oVsUcuOczHNgCEhkzlK4ril5uVtB2tP1BQ",
+        "count": 0,
+        "entries": [
+          "ALcirRBYxJZfVm2XyVxOxmJ1d06dZoTyEzV4m5kzaiE",
+          "AMbTSJhEm6kVY6s21ISm515NXXt90dhN6gSdnoOdlRg",
+          "Bshe5SBEY1HhkJiyumOyM90bvxG-NZoFZE_l1n93jgE",
+          "E9YIin7F3xkXmNbSeTD8u4CDtYf65jijRMa1x-_P1aU",
+          "GfLeMzttVbnOr4KUzFay1A9i54oL-8-T4vua_e0mqkY",
+          "HvTef1J5FeHddsnyd1soglYYK2nh26iKYljaH9jHqvs",
+          "KwLjXTnHjCbUOazbiWroag-gCJatR3VL97-msA61pp4",
+          "Logr4W54tfptcaDfxsoFhnav_Xo-bRwJujSH3iny4mE",
+          "OzO1UFQ3YCmEFzm8ZhqBUXO0uQc50CBNuLoqej28x_c",
+          "PjGo2GrlgG6fCWpk0bEqewqbGiYrQv2s9lrcHHBWgak",
+          "SDgtMlmG6DB-GeXkD-b3Sei6kuCrjqt2LEllkzsfMVc",
+          "Tua1lHhJIX3YqlNvBSDBlAcxlFDvWPb3i99-QMAPTf8",
+          "UGh6dpQL4TrwoVE8IyP1Et8rOPgY_2D5O2Kp0-pbEZo",
+          "VmkSINq1quEmc30FaMtp6C2TIzgtlSB4kpOC45OBonA",
+          "XOWWzVsGOOvoUoIOuztu-BqEVG74IemUFkKl8fS7tj8",
+          "ZlPegMaKqyPv_rVKd8fla9uHZHZkI2QJBe_v4a1pD0o",
+          "cbi3GihEEdwgKwGxrAsdyZ91TFiVBEQgYyxaNNt3PXI",
+          "czQTR2uo-Vhl-VPlSzym4hdhEsrmOMD8JbSuQKXa4d8",
+          "hV0ffHsypVjYGsKvaL2hPBfp2Xsj3OzMetO-W6lZldM",
+          "hWS5UoliA4D2XfZzkk8AjjxRabbnwkwCyCTBgbIRHzg",
+          "h2PClkDyIXVX8BGRthPE4BDZLmXficE8pPq1IZk5NO4",
+          "iEj2oBgs4GZ6JIq6Ogoei3NtNH6e_34F3nYITvrNwgs",
+          "kfvRb4WBqRIazkWy-F7LBaZVLLO1AIkxH9FuDC01sro",
+          "khpePUlwlfl_GnsEPh9zJdtwOMG_JSlic_OZqRxYLNo",
+          "lpYXGhlKgQIl-djy57j-giiJgLfuICBlT5veAhP34Cs",
+          "nptGqQf4kKG8P7VB7gdC97nvarBvy67yHYXNhsPFjZc",
+          "oKHfkjs7PY3ckpD8UDVNjXzxUOiMwsIAa7YpZIaU4PU",
+          "oMrP1Kl5n_Fa7KmCrA4u7Cs_aKbH54p_UEgiVgJ8Gzw",
+          "oUvKJh7cvRMcn2z_hGI-j4cdCLYK81QQ57KYqLLCm8U",
+          "tgeT9XDrY84gLVn-kfig7LLevi-ryh8gC4mwNLl79lg",
+          "t2IJPXl45xB4nHYe4fiCC7cr0uL2lW1IxExsexnan9A",
+          "wh41srtNi7s9WB7vDFE424K8UFomD4P0EenAClBCIx0"
+        ]
+      },
+      "valid": true,
+      "expected": {
+        "root": "nyAlgVO67YjzEeNs1eFllna-C5RK48LE2TiAXdlZ94g",
+        "count": 32
+      }
+    },
+    {
+      "name": "empty at safe integer maximum",
+      "input": {
+        "root": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        "count": 9007199254740991,
+        "entries": []
+      },
+      "valid": true,
+      "expected": {
+        "root": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        "count": 9007199254740991
+      }
+    },
+    {
+      "name": "last representable admission",
+      "input": {
+        "root": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        "count": 9007199254740990,
+        "entries": [
+          "ALcirRBYxJZfVm2XyVxOxmJ1d06dZoTyEzV4m5kzaiE"
+        ]
+      },
+      "valid": true,
+      "expected": {
+        "root": "LVSjOyr3xCcuwCZ5qrDfgPHuzQnkDYSrgVHCYsTpv1E",
+        "count": 9007199254740991
+      }
+    },
+    {
+      "name": "overflow count",
+      "input": {
+        "root": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        "count": 9007199254740991,
+        "entries": [
+          "ALcirRBYxJZfVm2XyVxOxmJ1d06dZoTyEzV4m5kzaiE"
+        ]
+      },
+      "valid": false
+    },
+    {
+      "name": "unsafe prior count",
+      "input": {
+        "root": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        "count": 9007199254740992,
+        "entries": []
+      },
+      "valid": false
+    },
+    {
+      "name": "negative prior count",
+      "input": {
+        "root": "k_m1cGNH9oVsUcuOczHNgCEhkzlK4ril5uVtB2tP1BQ",
+        "count": -1,
+        "entries": []
+      },
+      "valid": false
+    },
+    {
+      "name": "fractional prior count",
+      "input": {
+        "root": "k_m1cGNH9oVsUcuOczHNgCEhkzlK4ril5uVtB2tP1BQ",
+        "count": 1.5,
+        "entries": []
+      },
+      "valid": false
+    },
+    {
+      "name": "text prior count",
+      "input": {
+        "root": "k_m1cGNH9oVsUcuOczHNgCEhkzlK4ril5uVtB2tP1BQ",
+        "count": "1",
+        "entries": []
+      },
+      "valid": false
+    },
+    {
+      "name": "null prior count",
+      "input": {
+        "root": "k_m1cGNH9oVsUcuOczHNgCEhkzlK4ril5uVtB2tP1BQ",
+        "count": null,
+        "entries": []
+      },
+      "valid": false
+    },
+    {
+      "name": "unanchored empty root",
+      "input": {
+        "root": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        "count": 0,
+        "entries": []
+      },
+      "valid": false
+    },
+    {
+      "name": "padded previous root",
+      "input": {
+        "root": "k_m1cGNH9oVsUcuOczHNgCEhkzlK4ril5uVtB2tP1BQ=",
+        "count": 0,
+        "entries": []
+      },
+      "valid": false
+    },
+    {
+      "name": "short previous root",
+      "input": {
+        "root": "AA",
+        "count": 0,
+        "entries": []
+      },
+      "valid": false
+    },
+    {
+      "name": "noncanonical previous root",
+      "input": {
+        "root": "k_m1cGNH9oVsUcuOczHNgCEhkzlK4ril5uVtB2tP1BB",
+        "count": 0,
+        "entries": []
+      },
+      "valid": false
+    },
+    {
+      "name": "padded admission hash",
+      "input": {
+        "root": "k_m1cGNH9oVsUcuOczHNgCEhkzlK4ril5uVtB2tP1BQ",
+        "count": 0,
+        "entries": [
+          "ALcirRBYxJZfVm2XyVxOxmJ1d06dZoTyEzV4m5kzaiE="
+        ]
+      },
+      "valid": false
+    },
+    {
+      "name": "short admission hash",
+      "input": {
+        "root": "k_m1cGNH9oVsUcuOczHNgCEhkzlK4ril5uVtB2tP1BQ",
+        "count": 0,
+        "entries": [
+          "AA"
+        ]
+      },
+      "valid": false
+    },
+    {
+      "name": "duplicate digest",
+      "input": {
+        "root": "k_m1cGNH9oVsUcuOczHNgCEhkzlK4ril5uVtB2tP1BQ",
+        "count": 0,
+        "entries": [
+          "ALcirRBYxJZfVm2XyVxOxmJ1d06dZoTyEzV4m5kzaiE",
+          "ALcirRBYxJZfVm2XyVxOxmJ1d06dZoTyEzV4m5kzaiE"
+        ]
+      },
+      "valid": false
+    },
+    {
+      "name": "noncanonical order",
+      "input": {
+        "root": "k_m1cGNH9oVsUcuOczHNgCEhkzlK4ril5uVtB2tP1BQ",
+        "count": 0,
+        "entries": [
+          "AMbTSJhEm6kVY6s21ISm515NXXt90dhN6gSdnoOdlRg",
+          "ALcirRBYxJZfVm2XyVxOxmJ1d06dZoTyEzV4m5kzaiE"
+        ]
+      },
+      "valid": false
+    },
+    {
+      "name": "batch exceeds bound",
+      "input": {
+        "root": "k_m1cGNH9oVsUcuOczHNgCEhkzlK4ril5uVtB2tP1BQ",
+        "count": 0,
+        "entries": [
+          "ALcirRBYxJZfVm2XyVxOxmJ1d06dZoTyEzV4m5kzaiE",
+          "AMbTSJhEm6kVY6s21ISm515NXXt90dhN6gSdnoOdlRg",
+          "Bshe5SBEY1HhkJiyumOyM90bvxG-NZoFZE_l1n93jgE",
+          "E9YIin7F3xkXmNbSeTD8u4CDtYf65jijRMa1x-_P1aU",
+          "GfLeMzttVbnOr4KUzFay1A9i54oL-8-T4vua_e0mqkY",
+          "HvTef1J5FeHddsnyd1soglYYK2nh26iKYljaH9jHqvs",
+          "KwLjXTnHjCbUOazbiWroag-gCJatR3VL97-msA61pp4",
+          "Logr4W54tfptcaDfxsoFhnav_Xo-bRwJujSH3iny4mE",
+          "OzO1UFQ3YCmEFzm8ZhqBUXO0uQc50CBNuLoqej28x_c",
+          "PjGo2GrlgG6fCWpk0bEqewqbGiYrQv2s9lrcHHBWgak",
+          "SDgtMlmG6DB-GeXkD-b3Sei6kuCrjqt2LEllkzsfMVc",
+          "Tua1lHhJIX3YqlNvBSDBlAcxlFDvWPb3i99-QMAPTf8",
+          "UGh6dpQL4TrwoVE8IyP1Et8rOPgY_2D5O2Kp0-pbEZo",
+          "VmkSINq1quEmc30FaMtp6C2TIzgtlSB4kpOC45OBonA",
+          "XOWWzVsGOOvoUoIOuztu-BqEVG74IemUFkKl8fS7tj8",
+          "ZlPegMaKqyPv_rVKd8fla9uHZHZkI2QJBe_v4a1pD0o",
+          "cbi3GihEEdwgKwGxrAsdyZ91TFiVBEQgYyxaNNt3PXI",
+          "czQTR2uo-Vhl-VPlSzym4hdhEsrmOMD8JbSuQKXa4d8",
+          "hV0ffHsypVjYGsKvaL2hPBfp2Xsj3OzMetO-W6lZldM",
+          "hWS5UoliA4D2XfZzkk8AjjxRabbnwkwCyCTBgbIRHzg",
+          "h2PClkDyIXVX8BGRthPE4BDZLmXficE8pPq1IZk5NO4",
+          "iEj2oBgs4GZ6JIq6Ogoei3NtNH6e_34F3nYITvrNwgs",
+          "kfvRb4WBqRIazkWy-F7LBaZVLLO1AIkxH9FuDC01sro",
+          "khpePUlwlfl_GnsEPh9zJdtwOMG_JSlic_OZqRxYLNo",
+          "lpYXGhlKgQIl-djy57j-giiJgLfuICBlT5veAhP34Cs",
+          "nptGqQf4kKG8P7VB7gdC97nvarBvy67yHYXNhsPFjZc",
+          "oKHfkjs7PY3ckpD8UDVNjXzxUOiMwsIAa7YpZIaU4PU",
+          "oMrP1Kl5n_Fa7KmCrA4u7Cs_aKbH54p_UEgiVgJ8Gzw",
+          "oUvKJh7cvRMcn2z_hGI-j4cdCLYK81QQ57KYqLLCm8U",
+          "tgeT9XDrY84gLVn-kfig7LLevi-ryh8gC4mwNLl79lg",
+          "t2IJPXl45xB4nHYe4fiCC7cr0uL2lW1IxExsexnan9A",
+          "wh41srtNi7s9WB7vDFE424K8UFomD4P0EenAClBCIx0",
+          "wm7OvyF5ulw-I650Vq1ypDc4ebA95NYBHTJ4bNEha8M"
+        ]
+      },
+      "valid": false
+    }
+  ]
+}

@@ -1,0 +1,14 @@
+<resources>
+    <style name="AppTheme" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#08090B</item>
+        <item name="android:statusBarColor">#08090B</item>
+        <item name="android:navigationBarColor">#08090B</item>
+        <item name="android:fontFamily">@font/inter</item>
+    </style>
+    <!-- Single obsidian system splash, held until the saved session is restored. -->
+    <style name="Theme.Kachd.Starting" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">#08090B</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/kachd_logo</item>
+        <item name="postSplashScreenTheme">@style/AppTheme</item>
+    </style>
+</resources>

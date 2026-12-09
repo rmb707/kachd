@@ -1,0 +1,4 @@
+module KachdCoreFFI {
+    header "kachd_ffi.h"
+    export *
+}

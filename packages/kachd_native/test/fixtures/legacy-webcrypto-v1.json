@@ -1,0 +1,43 @@
+{
+  "testOnly": true,
+  "format": "webcrypto-x25519-aesgcm-v1",
+  "sourceSha256": "cc5a70c22a4bed64bb474e1300261ff629bc6d5259865d57fc585b6d0a8e844f",
+  "phrase": "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about",
+  "publicKey": {
+    "key_ops": [],
+    "ext": true,
+    "crv": "X25519",
+    "x": "SVRiosL6HCQWaEPhXUH_jDWCOpygn8VtK7-gHrFUKDA",
+    "kty": "OKP"
+  },
+  "peerPublicKey": {
+    "key_ops": [],
+    "ext": true,
+    "crv": "X25519",
+    "x": "tJ3Mm2jkJalUmkT2_oVHS9mBoCJCPjmwFqA9GopRmlY",
+    "kty": "OKP"
+  },
+  "backup": {
+    "encryptedPrivateKey": "Mz7UmWLggPBio/hVFXg7nBCQzfICQzP5dqu9+fIVshAvBL6a72kxkY84oxC6Ck5G8dRqhHzWbH2ejHT8A2ewP63o6GfEIumBlp3QxXZ1J6EdIxRekRm58In9CsSACTWkfwo16R1XjB+onBm4gAcpCowjAhkKDAc/UwzYrZCDTgQQI41ybiqbyHSdmMLhsZqwPSb1SHELZkLRoxamy4oLOKlIwFqSF/B3NDhHb0IpIs6Nxdal",
+    "salt": "FUjZyc7qOGIZPYFdtNLifA==",
+    "nonce": "IAMFBSyUrhBDbLM8",
+    "publicKey": {
+      "key_ops": [],
+      "ext": true,
+      "crv": "X25519",
+      "x": "SVRiosL6HCQWaEPhXUH_jDWCOpygn8VtK7-gHrFUKDA",
+      "kty": "OKP"
+    }
+  },
+  "dm": {
+    "ciphertext": "XYqPq8W2/mlXngRmXULUVNeHx+uyJY6im4fFoPWWu4ZGeuhJDoBep9E/NqfXVm/KtTJFt9rhu0kIyt6faPA=",
+    "nonce": "GmfyJ5c9BrAODatM",
+    "plaintext": "Kachd legacy history — synthetic fixture ✓"
+  },
+  "group": {
+    "ciphertext": "B0VU6Ec5l8ACKED1DnWsrWCbiPvozuE4L8+W5ye3UNDQD92hu7C9DB9FPaTe3A==",
+    "nonce": "cj+RgAHuDiwpJYnI",
+    "wrappedKey": "k+exY0QiG4LjbmCE+Yg4OiePTEwLKaWzzn6YH+4hpwEesOHYT5Y4VpuHKZ0ZqjfJnMckw7E6xnhcs8HF",
+    "plaintext": "Synthetic legacy group history"
+  }
+}

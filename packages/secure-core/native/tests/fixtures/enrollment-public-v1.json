@@ -1,0 +1,19 @@
+{
+  "accountId": "6f1c2a7e-3b4d-4e5f-8a9b-0c1d2e3f4a5b",
+  "deviceId": "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+  "headSha256": "Ir1JfZ4vtx_QjpDz-EhLqY2cw0uCtCeWsTeEU5kBM60",
+  "listBody": "eyJ2IjoxLCJ1c2VyIjoiNmYxYzJhN2UtM2I0ZC00ZTVmLThhOWItMGMxZDJlM2Y0YTViIiwiYWlrIjoiVXM1R09iQ20tb3R2S0ZZRjg3SEpHaVBxR3Nsa2lObWpycWVqLVRxZ3M1NCIsImdlbiI6MSwic2VxIjoxLCJwcmV2IjoiQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQSIsInRzIjoxNzYwMDAwMDAwMDAwLCJkZXZpY2VzIjpbeyJpZCI6IjFhMmIzYzRkLTVlNmYtNGE3Yi04YzlkLTBlMWYyYTNiNGM1ZCIsIm1scyI6IjRWdFJ0aUlwSUVOemRBOGw1Q3JhdEpoNUh2dEZKd01sNmJFZzNHcFFfZFEiLCJhdXRoIjoiQkVuNnF4dVlsQTZhWldNdXlpTWFvRUwtOXF2TEFYUV9MYlVaem1TTk9NekpoZmRWdUNsejBjSG9hdUZfTk5TUTM0cXlOTjZLV0I4el9INkl4TEZ3eWhnIiwicGxhdGZvcm0iOiJtYWNvcyIsImFwcHJvdmUiOmZhbHNlLCJhZGRlZCI6MTc2MDAwMDAwMDAwMH1dfQ",
+  "listSignature": "qkwMRz5aq26XlkN3hjB-CqIkKlSmWcgBf8ff3hVl-PrsldF0wdw-YJLnSn0lBP7hrGACLakIWIDIOdjYSnwwAg",
+  "proof": {
+    "nonce": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+    "signature": "bdI9tW-TQpFGBY7ii7mKsYrEHayC08RF4h4dyCb5E--EdMKrT-69_UFWXdqMo6WCxQypHnFwQDKWiz8hBjn7Cw"
+  },
+  "wrap": {
+    "generation": 1,
+    "kdfSalt": "ZebWJh48klKsMsW4tuq1MtoF1EAaAKoyfx98uB8RCp4",
+    "kind": "phrase",
+    "nonce": "S3Ahrs2GHId5U8Rq",
+    "v": 1,
+    "wrapped": "ptw9ZHORvVa94KJPfdje8NBAZxClbRloQq1WQj_-TFMP8_2utslk15HwajAcM1VN"
+  }
+}

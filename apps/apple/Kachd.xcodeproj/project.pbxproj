@@ -1,0 +1,626 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 56;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		00E060642FC55D916938734D /* Protocol.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3248A79FF5DEBD7EEA763BC /* Protocol.swift */; };
+		0C8DA095DC7A914A4D98F53E /* KachdEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = A27B80E81A2EBE0F0A9D0830 /* KachdEngine.swift */; };
+		121FD44078080249B8B0A604 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CEF01394A5D1E56096AFACCA /* SettingsView.swift */; };
+		23D9F4462F2F6916CFC08C4E /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = AEDB627643926063A3F1E768 /* Foundation.framework */; };
+		25C67625A4BDF04676BDD1A5 /* ChannelThreadView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 601AF8BAB442EFFBB17EE3CB /* ChannelThreadView.swift */; };
+		27DCD7DAB616827D116DCF0B /* NotificationsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = ED42218F756945FD1BE08D74 /* NotificationsView.swift */; };
+		27E0457E09DAB7D13590D8E4 /* VaultView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E861F27796FB03F8047741FB /* VaultView.swift */; };
+		2F2575E754941D764480F528 /* KeychainStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 60D50A28E197E449705EEDD0 /* KeychainStore.swift */; };
+		2F545B6C12E2E0B84482701A /* MessagesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2A51D6027EBFA1F11390DF2 /* MessagesView.swift */; };
+		3A782D7A22E2EFDA6E3F6052 /* KachdEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = A27B80E81A2EBE0F0A9D0830 /* KachdEngine.swift */; };
+		3E9B063A4BFBDE09F8721443 /* MessagesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2A51D6027EBFA1F11390DF2 /* MessagesView.swift */; };
+		3F967E4CD331E5DD71C000E1 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CEF01394A5D1E56096AFACCA /* SettingsView.swift */; };
+		46435866516DDC50F4E2CCF3 /* Cocoa.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 410424E3F5FB3D5A42761F7B /* Cocoa.framework */; };
+		46A0EF9E48F7982BD3A36CBC /* Inter.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 1FA8A4300CB6D59B08517F22 /* Inter.ttf */; };
+		507B28702D734EE96047041B /* SpaceGrotesk-OFL.txt in Resources */ = {isa = PBXBuildFile; fileRef = 7005F3AEC81098710D5C61EF /* SpaceGrotesk-OFL.txt */; };
+		525320B72B36D9E728B5362C /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 66E11D8E9F3FCAECDD4EA72A /* Theme.swift */; };
+		5D151E39017E06B10DC02462 /* Inter.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 1FA8A4300CB6D59B08517F22 /* Inter.ttf */; };
+		5D89CD3CD6816CFE17B76811 /* Inter-OFL.txt in Resources */ = {isa = PBXBuildFile; fileRef = 13A8415B20D3876B1EC01CBE /* Inter-OFL.txt */; };
+		65717A8BF1F05C861DF7CBCC /* CommunitiesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 62D4604F2A31703AE3B9C6AF /* CommunitiesView.swift */; };
+		658B8BE727359BD4FED61998 /* KachdCore.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = 30FB148D255EB999396060AB /* KachdCore.xcframework */; };
+		69BC96EC885A55EF67D66AA9 /* HomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D40FFA20B21EFA818CE24039 /* HomeView.swift */; };
+		6A8889FF7861EAB19880EF00 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = DB5BD7A958C4C4A882132D82 /* Assets.xcassets */; };
+		745F2A91E0BA9BE9EAC4D838 /* SpaceGrotesk-OFL.txt in Resources */ = {isa = PBXBuildFile; fileRef = 7005F3AEC81098710D5C61EF /* SpaceGrotesk-OFL.txt */; };
+		76223AFAFF22B16CBB90A2AF /* MainShellView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 595096BE6997D6D4FE61A036 /* MainShellView.swift */; };
+		7A37A2A20026ADA3405F1FE2 /* SpaceGrotesk.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 24B1B2A604EF877AD5106B2A /* SpaceGrotesk.ttf */; };
+		7B908D9DB63713AF7E6E8313 /* NotificationsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = ED42218F756945FD1BE08D74 /* NotificationsView.swift */; };
+		92CED27E7BA0D798F74BE573 /* DmThreadView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 329A3F7146F58E037B243111 /* DmThreadView.swift */; };
+		9FB856E4DADC0E512B7B67D7 /* Protocol.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3248A79FF5DEBD7EEA763BC /* Protocol.swift */; };
+		AC76B1B0E02A69435D39B618 /* HomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D40FFA20B21EFA818CE24039 /* HomeView.swift */; };
+		B32CA568E5482F5DDD3F3A75 /* ChannelThreadView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 601AF8BAB442EFFBB17EE3CB /* ChannelThreadView.swift */; };
+		B3EDFD3B3C290FFC29A69B3C /* KeychainStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 60D50A28E197E449705EEDD0 /* KeychainStore.swift */; };
+		B4B5F981360FA2DC8E827625 /* Inter-OFL.txt in Resources */ = {isa = PBXBuildFile; fileRef = 13A8415B20D3876B1EC01CBE /* Inter-OFL.txt */; };
+		B6254E688185051A5B00391E /* KachdApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 472D7F42417E8A128C190285 /* KachdApp.swift */; };
+		B8EF6CDED20FC95859D137A9 /* KachdCore.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = 30FB148D255EB999396060AB /* KachdCore.xcframework */; };
+		C20A9E3B04593DA52779C4EC /* SignInView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2873354685EA8D8BAA375771 /* SignInView.swift */; };
+		C30677D63AABAD06CB27F5AA /* VaultView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E861F27796FB03F8047741FB /* VaultView.swift */; };
+		CBCCF1E695C05C2AF721C9A9 /* DmThreadView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 329A3F7146F58E037B243111 /* DmThreadView.swift */; };
+		CCC5E0000745DD0B39B350F0 /* SpaceGrotesk.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 24B1B2A604EF877AD5106B2A /* SpaceGrotesk.ttf */; };
+		D1BEB25188A2AD326EFF0598 /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 66E11D8E9F3FCAECDD4EA72A /* Theme.swift */; };
+		DE90291DCC170FCEF2C72F82 /* KachdApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 472D7F42417E8A128C190285 /* KachdApp.swift */; };
+		DF3BFCF915C1F17DA9CC9B41 /* MainShellView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 595096BE6997D6D4FE61A036 /* MainShellView.swift */; };
+		E8B4F729ECEC1CF9F872144F /* SignInView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2873354685EA8D8BAA375771 /* SignInView.swift */; };
+		ECCA136416125CE35F44A310 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = DB5BD7A958C4C4A882132D82 /* Assets.xcassets */; };
+		F2BF7A9529AB0555827234B8 /* CommunitiesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 62D4604F2A31703AE3B9C6AF /* CommunitiesView.swift */; };
+		A787D4B105F841969CCA0004 /* LiveKit in Frameworks */ = {isa = PBXBuildFile; productRef = A787D4B105F841969CCA0002 /* LiveKit */; };
+		A787D4B105F841969CCA0005 /* LiveKit in Frameworks */ = {isa = PBXBuildFile; productRef = A787D4B105F841969CCA0003 /* LiveKit */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		13A8415B20D3876B1EC01CBE /* Inter-OFL.txt */ = {isa = PBXFileReference; includeInIndex = 1; path = "Inter-OFL.txt"; sourceTree = "<group>"; };
+		1FA8A4300CB6D59B08517F22 /* Inter.ttf */ = {isa = PBXFileReference; includeInIndex = 1; path = Inter.ttf; sourceTree = "<group>"; };
+		24B1B2A604EF877AD5106B2A /* SpaceGrotesk.ttf */ = {isa = PBXFileReference; includeInIndex = 1; path = SpaceGrotesk.ttf; sourceTree = "<group>"; };
+		2873354685EA8D8BAA375771 /* SignInView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SignInView.swift; sourceTree = "<group>"; };
+		30FB148D255EB999396060AB /* KachdCore.xcframework */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = wrapper.xcframework; name = KachdCore.xcframework; path = Frameworks/KachdCore.xcframework; sourceTree = "<group>"; };
+		329A3F7146F58E037B243111 /* DmThreadView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = DmThreadView.swift; sourceTree = "<group>"; };
+		3D600A12B68CEE346718E9F4 /* KachdmacOS.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = KachdmacOS.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		410424E3F5FB3D5A42761F7B /* Cocoa.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Cocoa.framework; path = System/Library/Frameworks/Cocoa.framework; sourceTree = SDKROOT; };
+		472D7F42417E8A128C190285 /* KachdApp.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = KachdApp.swift; sourceTree = "<group>"; };
+		595096BE6997D6D4FE61A036 /* MainShellView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = MainShellView.swift; sourceTree = "<group>"; };
+		601AF8BAB442EFFBB17EE3CB /* ChannelThreadView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ChannelThreadView.swift; sourceTree = "<group>"; };
+		60D50A28E197E449705EEDD0 /* KeychainStore.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = KeychainStore.swift; sourceTree = "<group>"; };
+		62D4604F2A31703AE3B9C6AF /* CommunitiesView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = CommunitiesView.swift; sourceTree = "<group>"; };
+		66E11D8E9F3FCAECDD4EA72A /* Theme.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
+		7005F3AEC81098710D5C61EF /* SpaceGrotesk-OFL.txt */ = {isa = PBXFileReference; includeInIndex = 1; path = "SpaceGrotesk-OFL.txt"; sourceTree = "<group>"; };
+		A27B80E81A2EBE0F0A9D0830 /* KachdEngine.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = KachdEngine.swift; sourceTree = "<group>"; };
+		A2A51D6027EBFA1F11390DF2 /* MessagesView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = MessagesView.swift; sourceTree = "<group>"; };
+		AEDB627643926063A3F1E768 /* Foundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Foundation.framework; path = System/Library/Frameworks/Foundation.framework; sourceTree = SDKROOT; };
+		C91C9B3C072A841F9D794483 /* KachdiOS.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = KachdiOS.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		CEF01394A5D1E56096AFACCA /* SettingsView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
+		D3248A79FF5DEBD7EEA763BC /* Protocol.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Protocol.swift; sourceTree = "<group>"; };
+		D40FFA20B21EFA818CE24039 /* HomeView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = HomeView.swift; sourceTree = "<group>"; };
+		DB5BD7A958C4C4A882132D82 /* Assets.xcassets */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		DB9C515E3206777F1362CEEA /* Info.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		E861F27796FB03F8047741FB /* VaultView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = VaultView.swift; sourceTree = "<group>"; };
+		ED42218F756945FD1BE08D74 /* NotificationsView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = NotificationsView.swift; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		0DA93E87E52BA9A507B8F5B1 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				46435866516DDC50F4E2CCF3 /* Cocoa.framework in Frameworks */,
+				658B8BE727359BD4FED61998 /* KachdCore.xcframework in Frameworks */,
+				A787D4B105F841969CCA0005 /* LiveKit in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		C536EFC9DF60FB4FC34BA874 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				23D9F4462F2F6916CFC08C4E /* Foundation.framework in Frameworks */,
+				B8EF6CDED20FC95859D137A9 /* KachdCore.xcframework in Frameworks */,
+				A787D4B105F841969CCA0004 /* LiveKit in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		1314CD717B7A568F4AA31533 /* iOS */ = {
+			isa = PBXGroup;
+			children = (
+				AEDB627643926063A3F1E768 /* Foundation.framework */,
+			);
+			name = iOS;
+			sourceTree = "<group>";
+		};
+		27AFDC2A0EDE93BA7435D86B /* UI */ = {
+			isa = PBXGroup;
+			children = (
+				601AF8BAB442EFFBB17EE3CB /* ChannelThreadView.swift */,
+				62D4604F2A31703AE3B9C6AF /* CommunitiesView.swift */,
+				329A3F7146F58E037B243111 /* DmThreadView.swift */,
+				D40FFA20B21EFA818CE24039 /* HomeView.swift */,
+				595096BE6997D6D4FE61A036 /* MainShellView.swift */,
+				A2A51D6027EBFA1F11390DF2 /* MessagesView.swift */,
+				ED42218F756945FD1BE08D74 /* NotificationsView.swift */,
+				CEF01394A5D1E56096AFACCA /* SettingsView.swift */,
+				2873354685EA8D8BAA375771 /* SignInView.swift */,
+				66E11D8E9F3FCAECDD4EA72A /* Theme.swift */,
+				E861F27796FB03F8047741FB /* VaultView.swift */,
+			);
+			name = UI;
+			path = UI;
+			sourceTree = "<group>";
+		};
+		77D41CF87B5FA26A7F7EDD77 /* Frameworks */ = {
+			isa = PBXGroup;
+			children = (
+				1314CD717B7A568F4AA31533 /* iOS */,
+				A717503BE52C0799D4FA6B40 /* OS X */,
+			);
+			name = Frameworks;
+			sourceTree = "<group>";
+		};
+		7D59C1B1511E55811DF9340C /* Kachd */ = {
+			isa = PBXGroup;
+			children = (
+				27AFDC2A0EDE93BA7435D86B /* UI */,
+				FAC036734B6A04551FD2855C /* Rust */,
+				D6CF775E1C48B41D08F6935E /* Resources */,
+				DB9C515E3206777F1362CEEA /* Info.plist */,
+				472D7F42417E8A128C190285 /* KachdApp.swift */,
+			);
+			name = Kachd;
+			path = Kachd;
+			sourceTree = "<group>";
+		};
+		A717503BE52C0799D4FA6B40 /* OS X */ = {
+			isa = PBXGroup;
+			children = (
+				410424E3F5FB3D5A42761F7B /* Cocoa.framework */,
+			);
+			name = "OS X";
+			sourceTree = "<group>";
+		};
+		C0F3B00360BD3A7C6F527F52 = {
+			isa = PBXGroup;
+			children = (
+				D775211005C2EB6FD7EAE497 /* Products */,
+				77D41CF87B5FA26A7F7EDD77 /* Frameworks */,
+				7D59C1B1511E55811DF9340C /* Kachd */,
+				30FB148D255EB999396060AB /* KachdCore.xcframework */,
+			);
+			sourceTree = "<group>";
+		};
+		D6CF775E1C48B41D08F6935E /* Resources */ = {
+			isa = PBXGroup;
+			children = (
+				DB5BD7A958C4C4A882132D82 /* Assets.xcassets */,
+				13A8415B20D3876B1EC01CBE /* Inter-OFL.txt */,
+				1FA8A4300CB6D59B08517F22 /* Inter.ttf */,
+				7005F3AEC81098710D5C61EF /* SpaceGrotesk-OFL.txt */,
+				24B1B2A604EF877AD5106B2A /* SpaceGrotesk.ttf */,
+			);
+			name = Resources;
+			path = Resources;
+			sourceTree = "<group>";
+		};
+		D775211005C2EB6FD7EAE497 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				C91C9B3C072A841F9D794483 /* KachdiOS.app */,
+				3D600A12B68CEE346718E9F4 /* KachdmacOS.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		FAC036734B6A04551FD2855C /* Rust */ = {
+			isa = PBXGroup;
+			children = (
+				A27B80E81A2EBE0F0A9D0830 /* KachdEngine.swift */,
+				60D50A28E197E449705EEDD0 /* KeychainStore.swift */,
+				D3248A79FF5DEBD7EEA763BC /* Protocol.swift */,
+			);
+			name = Rust;
+			path = Rust;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		1ADB91AC88F3E1BBE0284F33 /* KachdiOS */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = AA1D5A2A17F46D7DBF117B60 /* Build configuration list for PBXNativeTarget "KachdiOS" */;
+			buildPhases = (
+				8F6441B1879D3AC1310C6AE5 /* Sources */,
+				C536EFC9DF60FB4FC34BA874 /* Frameworks */,
+				98D8E766875DA452E9902596 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = KachdiOS;
+			packageProductDependencies = (
+				A787D4B105F841969CCA0002 /* LiveKit */,
+			);
+			productName = KachdiOS;
+			productReference = C91C9B3C072A841F9D794483 /* KachdiOS.app */;
+			productType = "com.apple.product-type.application";
+		};
+		7ECB6E43B16AD0164405F170 /* KachdmacOS */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = E795D7C6E76B4FB06E8C6A5F /* Build configuration list for PBXNativeTarget "KachdmacOS" */;
+			buildPhases = (
+				3A1C6940251FFC0FAAA07E91 /* Sources */,
+				0DA93E87E52BA9A507B8F5B1 /* Frameworks */,
+				FA706920A77A23CA87069DE0 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = KachdmacOS;
+			packageProductDependencies = (
+				A787D4B105F841969CCA0003 /* LiveKit */,
+			);
+			productName = KachdmacOS;
+			productReference = 3D600A12B68CEE346718E9F4 /* KachdmacOS.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		615F79485EDAB136E4A93690 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				LastSwiftUpdateCheck = 1600;
+				LastUpgradeCheck = 1600;
+			};
+			buildConfigurationList = 302E695742B6A4B4333AC4A7 /* Build configuration list for PBXProject "Kachd" */;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = C0F3B00360BD3A7C6F527F52;
+			minimizedProjectReferenceProxies = 0;
+			packageReferences = (
+				A787D4B105F841969CCA0001 /* XCRemoteSwiftPackageReference "client-sdk-swift" */,
+			);
+			preferredProjectObjectVersion = 100;
+			productRefGroup = D775211005C2EB6FD7EAE497 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				1ADB91AC88F3E1BBE0284F33 /* KachdiOS */,
+				7ECB6E43B16AD0164405F170 /* KachdmacOS */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		98D8E766875DA452E9902596 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				6A8889FF7861EAB19880EF00 /* Assets.xcassets in Resources */,
+				5D89CD3CD6816CFE17B76811 /* Inter-OFL.txt in Resources */,
+				46A0EF9E48F7982BD3A36CBC /* Inter.ttf in Resources */,
+				745F2A91E0BA9BE9EAC4D838 /* SpaceGrotesk-OFL.txt in Resources */,
+				7A37A2A20026ADA3405F1FE2 /* SpaceGrotesk.ttf in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		FA706920A77A23CA87069DE0 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				ECCA136416125CE35F44A310 /* Assets.xcassets in Resources */,
+				B4B5F981360FA2DC8E827625 /* Inter-OFL.txt in Resources */,
+				5D151E39017E06B10DC02462 /* Inter.ttf in Resources */,
+				507B28702D734EE96047041B /* SpaceGrotesk-OFL.txt in Resources */,
+				CCC5E0000745DD0B39B350F0 /* SpaceGrotesk.ttf in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		3A1C6940251FFC0FAAA07E91 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				DE90291DCC170FCEF2C72F82 /* KachdApp.swift in Sources */,
+				0C8DA095DC7A914A4D98F53E /* KachdEngine.swift in Sources */,
+				B3EDFD3B3C290FFC29A69B3C /* KeychainStore.swift in Sources */,
+				9FB856E4DADC0E512B7B67D7 /* Protocol.swift in Sources */,
+				25C67625A4BDF04676BDD1A5 /* ChannelThreadView.swift in Sources */,
+				65717A8BF1F05C861DF7CBCC /* CommunitiesView.swift in Sources */,
+				92CED27E7BA0D798F74BE573 /* DmThreadView.swift in Sources */,
+				69BC96EC885A55EF67D66AA9 /* HomeView.swift in Sources */,
+				DF3BFCF915C1F17DA9CC9B41 /* MainShellView.swift in Sources */,
+				2F545B6C12E2E0B84482701A /* MessagesView.swift in Sources */,
+				7B908D9DB63713AF7E6E8313 /* NotificationsView.swift in Sources */,
+				3F967E4CD331E5DD71C000E1 /* SettingsView.swift in Sources */,
+				C20A9E3B04593DA52779C4EC /* SignInView.swift in Sources */,
+				D1BEB25188A2AD326EFF0598 /* Theme.swift in Sources */,
+				27E0457E09DAB7D13590D8E4 /* VaultView.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		8F6441B1879D3AC1310C6AE5 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				B6254E688185051A5B00391E /* KachdApp.swift in Sources */,
+				3A782D7A22E2EFDA6E3F6052 /* KachdEngine.swift in Sources */,
+				2F2575E754941D764480F528 /* KeychainStore.swift in Sources */,
+				00E060642FC55D916938734D /* Protocol.swift in Sources */,
+				B32CA568E5482F5DDD3F3A75 /* ChannelThreadView.swift in Sources */,
+				F2BF7A9529AB0555827234B8 /* CommunitiesView.swift in Sources */,
+				CBCCF1E695C05C2AF721C9A9 /* DmThreadView.swift in Sources */,
+				AC76B1B0E02A69435D39B618 /* HomeView.swift in Sources */,
+				76223AFAFF22B16CBB90A2AF /* MainShellView.swift in Sources */,
+				3E9B063A4BFBDE09F8721443 /* MessagesView.swift in Sources */,
+				27DCD7DAB616827D116DCF0B /* NotificationsView.swift in Sources */,
+				121FD44078080249B8B0A604 /* SettingsView.swift in Sources */,
+				E8B4F729ECEC1CF9F872144F /* SignInView.swift in Sources */,
+				525320B72B36D9E728B5362C /* Theme.swift in Sources */,
+				C30677D63AABAD06CB27F5AA /* VaultView.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		560512528B08C0C72464C78E /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				ARCHS = arm64;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 900;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				FRAMEWORK_SEARCH_PATHS = (
+					"$(inherited)",
+					"$(SRCROOT)/Frameworks",
+				);
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				MARKETING_VERSION = 1.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-lresolv",
+					"-lsqlite3",
+					"-framework",
+					Security,
+					"-framework",
+					SystemConfiguration,
+				);
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_COMPILATION_MODE = wholemodule;
+				KACHD_DEFAULT_SERVER_URL = "";
+				SWIFT_INCLUDE_PATHS = "$(inherited) $(BUILT_PRODUCTS_DIR)/include";
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+		8817D7094BF94B74EE0CDFDC /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				ARCHS = arm64;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 900;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				FRAMEWORK_SEARCH_PATHS = (
+					"$(inherited)",
+					"$(SRCROOT)/Frameworks",
+				);
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"DEBUG=1",
+					"$(inherited)",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				MARKETING_VERSION = 1.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-lresolv",
+					"-lsqlite3",
+					"-framework",
+					Security,
+					"-framework",
+					SystemConfiguration,
+				);
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				KACHD_DEFAULT_SERVER_URL = "";
+				SWIFT_INCLUDE_PATHS = "$(inherited) $(BUILT_PRODUCTS_DIR)/include";
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		AE713FBFA027BC4B63D063BA /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				ASSETCATALOG_COMPILER_APPICON_NAME = MacIcon;
+				COMBINE_HIDPI_IMAGES = YES;
+				INFOPLIST_FILE = Kachd/Info.plist;
+				KACHD_PRINCIPAL_CLASS = NSApplication;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks";
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.kachd.desktop;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = macosx;
+			};
+			name = Release;
+		};
+		B5144485A42DF5A18BCA3A69 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				ASSETCATALOG_COMPILER_APPICON_NAME = MacIcon;
+				COMBINE_HIDPI_IMAGES = YES;
+				INFOPLIST_FILE = Kachd/Info.plist;
+				KACHD_PRINCIPAL_CLASS = NSApplication;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks";
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.kachd.desktop;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = macosx;
+			};
+			name = Debug;
+		};
+		D398E5BACA64572CB0900E8F /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CLANG_ENABLE_OBJC_WEAK = NO;
+				INFOPLIST_FILE = Kachd/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				KACHD_PRINCIPAL_CLASS = UIApplication;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
+				PRODUCT_BUNDLE_IDENTIFIER = com.kachd.app;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		DE54AB1783ED750C4E2A691B /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CLANG_ENABLE_OBJC_WEAK = NO;
+				INFOPLIST_FILE = Kachd/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				KACHD_PRINCIPAL_CLASS = UIApplication;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
+				PRODUCT_BUNDLE_IDENTIFIER = com.kachd.app;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCRemoteSwiftPackageReference section */
+		A787D4B105F841969CCA0001 /* XCRemoteSwiftPackageReference "client-sdk-swift" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/livekit/client-sdk-swift.git";
+			requirement = { kind = exactVersion; version = 2.7.2; };
+		};
+/* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		A787D4B105F841969CCA0002 /* LiveKit */ = { isa = XCSwiftPackageProductDependency; package = A787D4B105F841969CCA0001; productName = LiveKit; };
+		A787D4B105F841969CCA0003 /* LiveKit */ = { isa = XCSwiftPackageProductDependency; package = A787D4B105F841969CCA0001; productName = LiveKit; };
+/* End XCSwiftPackageProductDependency section */
+
+/* Begin XCConfigurationList section */
+		302E695742B6A4B4333AC4A7 /* Build configuration list for PBXProject "Kachd" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				8817D7094BF94B74EE0CDFDC /* Debug */,
+				560512528B08C0C72464C78E /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		AA1D5A2A17F46D7DBF117B60 /* Build configuration list for PBXNativeTarget "KachdiOS" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				D398E5BACA64572CB0900E8F /* Release */,
+				DE54AB1783ED750C4E2A691B /* Debug */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		E795D7C6E76B4FB06E8C6A5F /* Build configuration list for PBXNativeTarget "KachdmacOS" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				AE713FBFA027BC4B63D063BA /* Release */,
+				B5144485A42DF5A18BCA3A69 /* Debug */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = 615F79485EDAB136E4A93690 /* Project object */;
+}

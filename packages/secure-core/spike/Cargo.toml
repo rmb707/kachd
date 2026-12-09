@@ -1,0 +1,51 @@
+[package]
+name = "kachd-secure-core-spike"
+version = "0.0.0"
+edition = "2021"
+publish = false
+license = "Apache-2.0"
+description = "G0 confirmation-gate spike: OpenMLS 0.9 compiled to WASM (seed of packages/secure-core)"
+
+# Standalone: not part of any repo-level Cargo workspace.
+[workspace]
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+# Exact pins (design §18: "exact pins").
+openmls = { version = "=0.9.0" }
+openmls_rust_crypto = "=0.6.0"
+openmls_basic_credential = "=0.6.0"
+openmls_memory_storage = "=0.6.0"
+openmls_traits = "=0.6.0"
+# Same tls_codec as openmls 0.9 so the traits unify.
+tls_codec = { version = "=0.5.0", features = ["derive"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+zeroize = "=1.9.0"
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+wasm-bindgen = "=0.2.128"
+openmls = { version = "=0.9.0", features = ["js"] }
+# rand_core 0.6 (ed25519-dalek, elliptic-curve) still uses getrandom 0.2.
+getrandom_02 = { package = "getrandom", version = "0.2", features = ["js"] }
+
+[features]
+default = ["wasm-api"]
+# The spike's own raw wasm-bindgen `Core` (G0 harness). Consumers that ship
+# their own surface (packages/secure-core/native -> ../wasm) turn it off so
+# the raw engine (export_secret, unsealed rows) is not exported.
+wasm-api = []
+# Debug detail in CoreError (tests/dev). Off for the size-gated release build.
+verbose-errors = []
+
+[dev-dependencies]
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
+debug = false
