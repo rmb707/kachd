@@ -117,6 +117,69 @@ def group(stack, binary):
     return alice, bob, carol, chat, dm
 
 
+def check_pages(stack, writer, reader, peer, sibling, chat, dm, expected):
+    # The timeline uses pages of 50; export and import walk pages of 100.
+    # A new arrival must not shift a previously issued continuation.
+    for index in range(103 - len(expected)):
+        text = f'Page row {index}'
+        writer.send(chat, text)
+        expected.append(text)
+
+    def page(device, cursor=None):
+        return device.call('list_dm_messages', conversation_id=chat, cursor=cursor)
+
+    def timeline(device, first, messages, membership):
+        rows = []
+        batch = first
+        for offset in range(0, len(messages), 50):
+            size = min(50, len(messages) - offset)
+            require(batch['mlsState'] == membership and len(batch['items']) == size, 'unexpected page')
+            rows.extend(batch['items'])
+            more = len(rows) < len(messages)
+            require(batch['has_more'] == more == bool(batch.get('next_cursor')), 'bad continuation')
+            if more:
+                batch = page(device, batch['next_cursor'])
+        require(len({row['id'] for row in rows}) == len(messages), 'duplicate timeline row')
+        require([row['content'] for row in rows] == messages[::-1], 'gap or wrong message order')
+        require(rows[-2]['replyToId'] == rows[-1]['id'], 'lost reply relationship')
+        return rows
+
+    first = page(reader)
+    peer.send(chat, 'Arrived during pagination')
+    timeline(reader, first, expected, 'ready')
+    expected.append('Arrived during pagination')
+    reader.restart(stack)
+    rows = timeline(reader, page(reader), expected, 'ready')
+    print('PASS stable three-page cursor during arrival; 104 messages and reply intact after restart')
+
+    def mark(row):
+        reader.call('mark_conversation_read', conversation_id=chat, last_read_message_id=row['id'])
+
+    def unread(count):
+        chats = reader.call('list_conversations')
+        counts = {item['id']: item['unreadCount'] for item in chats}
+        require(counts[chat] == count and counts[dm] == 1, 'read state crossed chat or cursor boundary')
+
+    mark(rows[1])
+    unread(1)
+    mark(rows[-1])
+    unread(1)
+    mark(rows[0])
+    unread(0)
+    print('PASS partial and stale reads preserve the newest message and unrelated direct chat')
+
+    export = reader.call('mls_export_history', conversation_id=chat)
+    require(export['count'] == len(expected), 'truncated multi-page export')
+    fields = dict(conversation_id=chat, file_b64=export['fileB64'], words=export['words'])
+    require(sibling.call('mls_import_history', **fields)['inserted'] == len(expected), 'partial import')
+    sibling.restart(stack)
+    require(sibling.call('mls_import_history', **fields)['inserted'] == 0, 'duplicate multi-page restore')
+    timeline(sibling, page(sibling), expected, 'not_member')
+    sibling.send(chat, 'Not admitted by restore', reject=True)
+    sibling.check(dm, 'not_member', [], hidden=1)
+    print('PASS two-page transfer, read-only after retry and restart; other DM remains sealed')
+
+
 def run(stack, binary):
     alice, bob, carol, chat, dm = group(stack, binary)
     new = Device(stack, binary, 'Phone', bob)
@@ -163,8 +226,9 @@ def run(stack, binary):
     new.send(chat, 'From phone')
     carol.send(chat, 'Welcome back')
     future = ['From phone', 'Welcome back']
+    full_history = history + ['Before admission'] + future
     for member in (alice, bob, carol):
-        member.check(chat, 'ready', history + ['Before admission'] + future)
+        member.check(chat, 'ready', full_history)
     new.check(chat, 'ready', history + future, hidden=1)
     print('PASS repeated approval, process restarts, two-way future traffic and pre-approval ciphertext boundary')
     other.check(chat, 'not_member', [], hidden=5)
@@ -172,6 +236,7 @@ def run(stack, binary):
     new.check(dm, 'not_member', [], hidden=1)
     new.send(dm, 'Not the chosen chat', reject=True)
     print('PASS unchosen sibling and separate direct chat remain excluded')
+    check_pages(stack, alice, bob, carol, other, chat, dm, full_history.copy())
 
 
 if __name__ == '__main__':
