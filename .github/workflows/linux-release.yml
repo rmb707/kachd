@@ -1,0 +1,77 @@
+name: Linux release package and launch
+
+on: workflow_dispatch
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    env:
+      CC: clang-21
+      CXX: clang++-21
+      LIBCLANG_PATH: /usr/lib/llvm-21/lib
+      KACHD_DEFAULT_SERVER_URL: https://api.kachd.com
+      CARGO_BUILD_JOBS: 3
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Install Linux desktop build libraries
+        run: |
+          # The locked WebRTC libc++ headers require Clang 21; Noble defaults to 18.
+          curl -fsSL --retry 3 https://apt.llvm.org/llvm-snapshot.gpg.key -o "$RUNNER_TEMP/llvm.asc"
+          test "$(gpg --show-keys --with-colons "$RUNNER_TEMP/llvm.asc" | awk -F: '$1 == "fpr" {print $10; exit}')" = 6084F3CF814B57C1CF12EFD515CF4D18AF4F7421
+          sudo install -m 0644 "$RUNNER_TEMP/llvm.asc" /usr/share/keyrings/llvm.asc
+          echo 'deb [signed-by=/usr/share/keyrings/llvm.asc] https://apt.llvm.org/noble/ llvm-toolchain-noble-21 main' | sudo tee /etc/apt/sources.list.d/llvm.list
+          sudo apt-get update
+          sudo apt-get install -y libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev libxkbcommon-dev libssl-dev pkg-config libgtk-3-dev clang-21 libclang-21-dev libglib2.0-dev libxrandr-dev libxdamage-dev libxcomposite-dev libgbm-dev libdrm-dev dpkg-dev desktop-file-utils xvfb xauth x11-utils imagemagick libxkbcommon-x11-0 libgl1-mesa-dri
+      - name: Build locked release and verify package contents
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo build --manifest-path rust/Cargo.toml --locked --release -p kachd-desktop
+          rust/crates/kachd-desktop/packaging/linux/build-deb.sh release
+          deb=(rust/target/deb/kachd-desktop_*_amd64.deb)
+          test "${#deb[@]}" = 1
+          version=$(dpkg-deb -f "$deb" Version)
+          [[ "$version" =~ ^[0-9]+[.][0-9]+[.][0-9]+$ ]]
+          test -n "$(dpkg-deb -f "$deb" Depends)"
+          apt-get -s install "$PWD/$deb"
+          mkdir -p dist
+          cp "$deb" "dist/Kachd_${version}_amd64.deb"
+          dpkg-deb -x "$deb" unpack
+          cmp rust/target/release/kachd-desktop unpack/usr/bin/kachd-desktop
+          tar -czf "dist/Kachd_${version}_linux_x64.tar.gz" -C unpack/usr/bin kachd-desktop -C "$PWD/unpack/usr/share/doc/kachd-desktop" copyright Inter-OFL.txt SpaceGrotesk-OFL.txt
+          tar -xzOf "dist/Kachd_${version}_linux_x64.tar.gz" kachd-desktop | cmp - unpack/usr/bin/kachd-desktop
+          (cd dist && sha256sum Kachd_* > SHA256SUMS.txt)
+      - name: Launch the packaged binary on an isolated X11 display
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -m700 "$RUNNER_TEMP/qa-home"
+          xvfb-run -a -s '-screen 0 1600x1000x24 -nolisten tcp' bash -eu <<'X11'
+          export HOME="$RUNNER_TEMP/qa-home" KACHD_DEFAULT_SERVER_URL=http://127.0.0.1:18080
+          ./unpack/usr/bin/kachd-desktop &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          for i in {1..30}; do
+            kill -0 "$pid"
+            if xwininfo -name Kachd >window.txt 2>/dev/null && grep -q 'IsViewable' window.txt; then break; fi
+            sleep 1
+          done
+          sleep 5
+          kill -0 "$pid"
+          xwininfo -name Kachd | tee dist/window.txt
+          grep -q 'IsViewable' dist/window.txt
+          import -window Kachd dist/linux.png
+          X11
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: linux-candidate
+          path: dist/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
