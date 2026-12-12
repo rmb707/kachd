@@ -38,6 +38,9 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.kachd.app
+        CODE_SIGN_ENTITLEMENTS: "$(KACHD_PUSH_FILE_$(KACHD_APNS_ENVIRONMENT))"
+        KACHD_PUSH_FILE_development: KachdiOSPush.entitlements
+        KACHD_PUSH_FILE_production: KachdiOSPush.entitlements
         KACHD_PRINCIPAL_CLASS: UIApplication
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
@@ -48,6 +51,9 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.kachd.desktop
+        CODE_SIGN_ENTITLEMENTS: "$(KACHD_PUSH_FILE_$(KACHD_APNS_ENVIRONMENT))"
+        KACHD_PUSH_FILE_development: KachdmacOSPush.entitlements
+        KACHD_PUSH_FILE_production: KachdmacOSPush.entitlements
         KACHD_PRINCIPAL_CLASS: NSApplication
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         ASSETCATALOG_COMPILER_APPICON_NAME: MacIcon

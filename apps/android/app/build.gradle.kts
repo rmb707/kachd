@@ -32,6 +32,12 @@ val firebaseFields = providers.gradleProperty("KACHD_GOOGLE_SERVICES_FILE").orNu
     ).mapValues { (_, value) -> (value as String).also { require(it.isNotBlank()) } }
 }
 
+// A distributor opting into alerts should never silently ship an inbox-only build.
+val requirePush = providers.gradleProperty("KACHD_REQUIRE_PUSH").orNull?.toBooleanStrict() ?: false
+require(!requirePush || firebaseFields != null) {
+    "KACHD_REQUIRE_PUSH=true requires KACHD_GOOGLE_SERVICES_FILE for the Android application."
+}
+
 android {
     namespace = "com.kachd.app"
     compileSdk = 36

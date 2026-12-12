@@ -34,16 +34,21 @@ python3 validate_contracts.py
 
 Push is off in ordinary unsigned builds. For a push-capable build, enable the
 Push Notifications capability on the target's App ID and use a matching profile.
-Set both of the following in the build/signing configuration:
-
-- `CODE_SIGN_ENTITLEMENTS=KachdiOSPush.entitlements` (iOS/iPadOS) or
-  `CODE_SIGN_ENTITLEMENTS=KachdmacOSPush.entitlements` (includes Mac sandbox permissions).
-- `KACHD_APNS_ENVIRONMENT=development` for a development profile, or
-  `KACHD_APNS_ENVIRONMENT=production` for distribution. Check the final exported
-  signature and Info.plist match. Do not re-sign with a non-push entitlement file.
+Set `KACHD_APNS_ENVIRONMENT=development` for a development profile, or
+`KACHD_APNS_ENVIRONMENT=production` for distribution. This selects the matching
+app target’s push entitlements and Info.plist value together. Do **not** pass
+`CODE_SIGN_ENTITLEMENTS` on the xcodebuild command line: it also applies to
+Swift package resource bundles. The Mac push file includes sandbox permissions.
+Check the final exported signature and Info.plist match before upload; do not
+re-sign with a non-push entitlement file. To gate distribution, unpack the IPA
+or PKG locally and run `python3 verify_push.py /path/to/exported.app --topic YOUR_BUNDLE_ID`.
+It checks the actual signature, app identifier, APNs entitlement and Info.plist,
+not just the provisioning profile. This does not contact APNs.
 
 The server must configure the matching APNs topic (the final bundle ID) and
-signing key. No provider secrets belong in an app. Use **Settings → Notifications**
+signing key. Set the server’s `KACHD_APNS_ENVIRONMENT` to `sandbox` for
+a development build or `production` for distribution. The app checks this
+before prompting. No provider secrets belong in an app. Use **Settings → Notifications**
 to opt in for the current login. The app requests authorization only after opt-in,
 refreshes the APNs registration on activation, and resolves generic alert taps
 through the signed-in inbox. Switching servers or signing out clears local consent.
