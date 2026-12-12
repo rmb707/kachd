@@ -26,6 +26,7 @@ internal data class VideoState(
     val canUseCamera: Boolean = false, val canShare: Boolean = false,
     val cameraOn: Boolean = false, val sharing: Boolean = false,
     val startingCamera: Boolean = false,
+    val reconnecting: Boolean = false,
     val problem: String? = null,
 ) {
     val broadcasting get() = cameraOn || sharing
@@ -80,7 +81,7 @@ internal class CallVideo(
             .sortedWith(compareByDescending<VideoTile> { it.screen }.thenBy { it.local }.thenBy { it.id })
         val next = VideoState(visible, allowed(Source.CAMERA), allowed(Source.SCREEN_SHARE),
             Source.CAMERA in tracks, Source.SCREEN_SHARE in tracks,
-            Source.CAMERA in starting, problem)
+            Source.CAMERA in starting, room.state == Room.State.RECONNECTING, problem)
         mutable.value = next
         if (before.broadcasting != next.broadcasting) presenceChanged()
     }
