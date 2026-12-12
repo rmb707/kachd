@@ -1,6 +1,8 @@
 package com.kachd.app.rust
 
 import com.kachd.app.BuildConfig
+import com.kachd.app.Push
+import com.kachd.app.PushTap
 import android.app.Application
 import android.content.ContentValues
 import android.net.Uri
@@ -46,7 +48,7 @@ inline fun <reified T> JsonElement.rows(key: String): List<T> {
 data class AppState(
     val origin: String = "", val account: BootstrapResponse? = null, val revision: Long = 0,
     val activeCall: DmCallInfo? = null, val voice: ChannelInfo? = null, val error: String? = null,
-    val restoring: Boolean = true, val choosingServer: Boolean = false,
+    val restoring: Boolean = true, val restorePending: Boolean = false, val choosingServer: Boolean = false,
     val audioConnected: Boolean = false, val microphoneOn: Boolean = false, val audioError: String? = null,
     /** True only while the realtime WebSocket is connected and draining events. Drives every live dot. */
     val realtimeConnected: Boolean = false,
@@ -62,6 +64,8 @@ data class AppState(
         get() = activeCall?.takeIf { it.status == "active" || it.initiatedBy == account?.user?.id }
             ?.let { LiveKitTokenRequest("dm_call", it.id) } ?: voice?.let { LiveKitTokenRequest("channel", it.id) }
 }
+
+private class SessionRejected : IllegalStateException("Your session has expired. Please sign in again.")
 
 private data class Handoff(val origin: String, val attempt: NativeAuthStartResponse, val verifier: String)
 
@@ -88,6 +92,32 @@ class KachdEngine(private val app: Application) : AndroidViewModel(app) {
         get() = prefs.getString("recentOrigins", "").orEmpty().lines().filter { it.isNotBlank() }
     val state = mutable.asStateFlow()
     private var token: String? = null
+    val pushTap = MutableStateFlow<PushTap?>(null)
+    private var signingOut = false
+
+    fun syncPush(choice: Boolean? = null) {
+        val account = state.value.account ?: return
+        val session = token ?: return
+        if (signingOut) return
+        val origin = state.value.origin
+        viewModelScope.launch {
+            Push.sync(origin, account.user.id, session, account.capabilities.nativePush, choice)
+        }
+    }
+
+    fun testLocalAlert() {
+        val state = state.value
+        val account = state.account ?: return
+        val session = token ?: return
+        if (!signingOut && Push.allowsTest(state.origin, account.capabilities.nativePush)) action {
+            Push.localAlert(state.origin, account.user.id, session, account.capabilities.nativePush)
+        }
+    }
+
+    fun acceptsPush(tap: PushTap): Boolean {
+        val user = state.value.account?.user?.id ?: return false
+        return !signingOut && Push.bound(tap, state.value.origin, user, token ?: return false)
+    }
     private var room: Room? = null
     private var roomEvents: Job? = null
     private val audioLock = Mutex()
@@ -97,28 +127,54 @@ class KachdEngine(private val app: Application) : AndroidViewModel(app) {
     private var handoff: Handoff? = null
     @Volatile private var generation = 0L
 
-    init {
+    init { restoreSavedLogin() }
+
+    fun retryRestore() {
+        if (mutable.value.restorePending && !mutable.value.restoring) restoreSavedLogin()
+    }
+
+    private fun restoreSavedLogin() {
+        mutable.update { it.copy(restoring = true, error = null) }
         viewModelScope.launch {
             try {
                 val origin = mutable.value.origin
-                if (origin.isNotBlank()) {
-                    val base = canonical(origin)
-                    val saved = withContext(Dispatchers.IO) { secrets.read(base, "session") }
-                    if (saved != null) {
-                        try {
-                            configure(base)
-                            call(Command.RestoreSession(base, saved))
-                            finish(base, saved)
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (_: Exception) {
-                            withContext(Dispatchers.IO) { secrets.removeToken(base) }
-                        }
+                val base = origin.takeIf { it.isNotBlank() }?.let { canonical(it) }
+                val saved = base?.let { withContext(Dispatchers.IO) { secrets.read(it, "session") } }
+                if (base != null && saved != null) {
+                    configure(base)
+                    try {
+                        val account = call(Command.RestoreSession(base, saved)).decode<BootstrapResponse>()
+                        finish(base, saved, account)
+                    } catch (_: SessionRejected) {
+                        withContext(Dispatchers.IO) { secrets.removeToken(base) }
                     }
                 }
+                if (token == null) {
+                    pushTap.value = null
+                    Push.forget()
+                }
+                mutable.update { it.copy(restorePending = false) }
             } catch (e: CancellationException) { throw e }
-            catch (_: Exception) { }
-            finally { mutable.update { it.copy(restoring = false) } }
+            catch (_: Exception) {
+                // Do not discard a valid login, pending notification or push
+                // consent just because the network or keystore is unavailable.
+                mutable.update { it.copy(restorePending = true) }
+            } finally { mutable.update { it.copy(restoring = false) } }
+        }
+    }
+
+    fun forgetSavedLogin() {
+        val current = mutable.value
+        if (!current.restorePending || current.restoring || current.account != null) return
+        mutable.update { it.copy(restoring = true) }
+        action {
+            try {
+                val base = canonical(current.origin)
+                withContext(Dispatchers.IO) { secrets.removeToken(base) }
+                pushTap.value = null
+                Push.forget()
+                mutable.update { it.copy(restorePending = false) }
+            } finally { mutable.update { it.copy(restoring = false) } }
         }
     }
 
@@ -127,12 +183,6 @@ class KachdEngine(private val app: Application) : AndroidViewModel(app) {
     fun refresh() { mutable.update { it.copy(revision = it.revision + 1) } }
     fun action(work: suspend () -> Unit) = viewModelScope.launch {
         try { work() } catch (e: CancellationException) { throw e } catch (e: Exception) { showError(e) }
-    }
-
-    private fun unpack(json: String): JsonElement {
-        val result = wire.decodeFromString<ApiEnvelope>(json)
-        check(result.ok) { result.error?.message ?: "The server declined the request." }
-        return result.data ?: JsonNull
     }
 
     suspend fun call(command: Command): JsonElement = invoke { wire.encodeToString<Command>(command) }
@@ -174,7 +224,7 @@ class KachdEngine(private val app: Application) : AndroidViewModel(app) {
                 } finally {
                     response.fill(0)
                 }
-                unpack(decoded)
+                Http.unpack(decoded)
             }
         }
         if (session != generation) throw CancellationException()
@@ -228,17 +278,18 @@ class KachdEngine(private val app: Application) : AndroidViewModel(app) {
     suspend fun login(command: Command, base: String) {
         configure(base)
         val session = call(command).decode<AuthSessionResponse>()
-        finish(base, session.token)
+        finish(base, session.token, call(Command.Bootstrap).decode())
     }
 
-    private suspend fun finish(base: String, saved: String) {
-        val account = call(Command.Bootstrap).decode<BootstrapResponse>()
+    private suspend fun finish(base: String, saved: String, account: BootstrapResponse) {
         require(canonical(account.canonicalOrigin) == base) { "The server origin changed." }
         withContext(Dispatchers.IO) { secrets.write(base, "session", saved) }
         prefs.edit().putString("origin", base).apply()
         token = saved
+        signingOut = false
         rememberOrigin(base)
         mutable.update { it.copy(origin = base, account = account, choosingServer = false) }
+        syncPush()
         events?.cancel()
         events = viewModelScope.launch {
             var connected = false
@@ -369,6 +420,13 @@ class KachdEngine(private val app: Application) : AndroidViewModel(app) {
 
     suspend fun signOut(chooseServer: Boolean = false) {
         val base = mutable.value.origin
+        signingOut = true
+        pushTap.value = null
+        val account = mutable.value.account
+        val session = token
+        if (account != null && session != null) {
+            Push.sync(base, account.user.id, session, false, choice = false, logout = true)
+        } else Push.forget()
         mutable.value.voice?.let { runCatching { call(Command.LeaveVoiceChannel(it.id)) } }
         mutable.value.activeCall?.takeIf { mutable.value.audioTarget?.targetId == it.id }?.let {
             runCatching { call(Command.EndDmCall(it.id)) }
@@ -389,13 +447,27 @@ class KachdEngine(private val app: Application) : AndroidViewModel(app) {
         val session = generation
         val base = canonical(publicOrigin ?: mutable.value.origin)
         val credential = if (publicOrigin == null) requireNotNull(token) else null
-        val response = withContext(Dispatchers.IO) {
+        val response = Http.request(base, path, method, body, credential)
+        if (session != generation) throw CancellationException()
+        return response
+    }
+
+    internal object Http {
+        fun unpack(json: String): JsonElement {
+            val result = wire.decodeFromString<ApiEnvelope>(json)
+            if (!result.ok && result.error?.code == "unauthorized") throw SessionRejected()
+            check(result.ok) { result.error?.message ?: "The server declined the request." }
+            return result.data ?: JsonNull
+        }
+
+        suspend fun request(base: String, path: String, method: String, body: String?, credential: String?) = withContext(Dispatchers.IO) {
             val connection = URI(base + path).toURL().openConnection() as HttpURLConnection
             try {
                 connection.instanceFollowRedirects = false
                 connection.requestMethod = method
-                connection.connectTimeout = 15000
-                connection.readTimeout = 30000
+                val push = path.startsWith("/api/v1/push/")
+                connection.connectTimeout = if (push) 4000 else 15000
+                connection.readTimeout = if (push) 5000 else 30000
                 credential?.let { connection.setRequestProperty("Authorization", "Bearer $it") }
                 body?.let {
                     connection.doOutput = true
@@ -409,8 +481,6 @@ class KachdEngine(private val app: Application) : AndroidViewModel(app) {
                 }
             } finally { connection.disconnect() }
         }
-        if (session != generation) throw CancellationException()
-        return response
     }
 
     // -----------------------------------------------------------------------------------------
@@ -586,7 +656,7 @@ class KachdEngine(private val app: Application) : AndroidViewModel(app) {
         fun b64(bytes: ByteArray) = Base64.encodeToString(bytes, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
         val verifier = b64(ByteArray(32).also(SecureRandom()::nextBytes))
         val challenge = b64(MessageDigest.getInstance("SHA-256").digest(verifier.toByteArray()))
-        val body = NativeAuthStartRequest("com.kachd.app.auth://callback", challenge, "android")
+        val body = NativeAuthStartRequest("${BuildConfig.APPLICATION_ID}.auth://callback", challenge, "android")
         val attempt = rest("/api/v1/auth/native/start", "POST", wire.encodeToString(body), base).decode<NativeAuthStartResponse>()
         val browser = URI(attempt.authorizeUrl)
         require(canonical("${browser.scheme}://${browser.rawAuthority}") == base)
@@ -597,7 +667,7 @@ class KachdEngine(private val app: Application) : AndroidViewModel(app) {
     fun cancelHandoff() { handoff = null }
     fun claim(uri: Uri) {
         val pending = handoff ?: return
-        if (uri.scheme != "com.kachd.app.auth" || uri.host != "callback" || !uri.path.isNullOrEmpty() ||
+        if (uri.scheme != "${BuildConfig.APPLICATION_ID}.auth" || uri.host != "callback" || !uri.path.isNullOrEmpty() ||
             uri.userInfo != null || uri.fragment != null || uri.port != -1) return
         val code = uri.getQueryParameters("code").singleOrNull()?.takeIf { it.isNotBlank() } ?: return
         handoff = null
@@ -606,8 +676,8 @@ class KachdEngine(private val app: Application) : AndroidViewModel(app) {
             val body = NativeAuthClaimRequest(pending.attempt.attemptId, code, pending.verifier)
             val result = rest("/api/v1/auth/native/claim", "POST", wire.encodeToString(body), pending.origin).decode<AuthSessionResponse>()
             configure(pending.origin)
-            call(Command.RestoreSession(pending.origin, result.token))
-            finish(pending.origin, result.token)
+            val account = call(Command.RestoreSession(pending.origin, result.token)).decode<BootstrapResponse>()
+            finish(pending.origin, result.token, account)
         }
     }
 }

@@ -10,7 +10,7 @@ struct DmThreadView: View {
             try await engine.call(.listConversations).rows("conversations") as [DmConversationSummary]
         }) { rows in
             if let latest = rows.first(where: { $0.id == conversation.id }) {
-                DmThreadContent(conversation: latest)
+                DmThreadContent(conversation: latest).id(latest.id)
             } else {
                 Empty(title: "Conversation unavailable", icon: "bubble.left")
             }
@@ -28,6 +28,8 @@ private struct DmThreadContent: View {
     var conversation: DmConversationSummary
     @State private var draft = ""
     @State private var managing = false
+    @State private var showingDevices = false
+    @State private var membership: String?
     @State private var enrolling = false
     @State private var checkingSetup = false
     @State private var sending = false
@@ -43,6 +45,7 @@ private struct DmThreadContent: View {
     @State private var copied = 0
     @State private var reacted = 0
     @State private var before: String?
+    @State private var previousHead: [DmMessageItem] = []
     @State private var older: [DmMessageItem] = []
     @State private var loadingHistory = false
 
@@ -109,6 +112,14 @@ private struct DmThreadContent: View {
                 else { dismiss() }
             }
         }
+        .sheet(isPresented: $showingDevices, onDismiss: { engine.refresh() }) {
+            ConversationDevices(conversation: conversation, canApprove: membership == "ready") {
+                previousHead.removeAll()
+                older.removeAll()
+                before = nil
+                engine.refresh()
+            }
+        }
         .sheet(isPresented: $enrolling) { MlsEnrollmentView() }
         .sheet(item: $reactionTarget) { message in ReactionPicker { react(message, $0) } }
         .fileImporter(isPresented: $importing, allowedContentTypes: [.item]) { importFile($0) }
@@ -160,6 +171,11 @@ private struct DmThreadContent: View {
     }
 
     @ViewBuilder private var actions: some View {
+        if conversation.isPrivate && membership != nil {
+            Button { showingDevices = true } label: {
+                Label("Conversation devices", systemImage: "laptopcomputer.and.iphone").labelStyle(.iconOnly)
+            }.buttonStyle(KachdButtonStyle(.ghost, iconOnly: true)).help("Conversation devices")
+        }
         if let peer {
             Menu {
                 Button("Block User", systemImage: "hand.raised", role: .destructive) {
@@ -187,13 +203,17 @@ private struct DmThreadContent: View {
         }
     }
 
-    private var timeline: some View {
+    private var history: some View {
         Loaded(key: "\(conversation.id)|\(conversation.encryptionMode)", skeletons: 3, fetch: fetchMessages) { items in
             let currentIds = Set(items.map(\.id))
-            let rows = (older.filter { !currentIds.contains($0.id) } + items).sorted { (messageDate($0.createdAt) ?? .distantPast) < (messageDate($1.createdAt) ?? .distantPast) }
+            let rows = older.filter { !currentIds.contains($0.id) } + items
             let byID = Dictionary(rows.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
             ChatTimeline(rows: rows, stamp: \.createdAt, author: \.senderId,
-                         emptyTitle: "No messages yet", loadOlder: before == nil ? nil : { loadOlder() }, loadingOlder: loadingHistory) { msg, grouped in
+                         emptyTitle: "No messages yet", loadOlder: before == nil ? nil : { loadOlder() }, loadingOlder: loadingHistory,
+                         canRead: (!conversation.isPrivate || writable) && !showingDevices && !managing,
+                         onRead: { last in
+                             _ = try? await engine.call(.markConversationRead(conversationId: conversation.id, lastReadMessageId: last.id))
+                         }) { msg, grouped in
                 ChatRow(author: msg.senderDisplayName, stamp: msg.createdAt, grouped: grouped, edited: msg.editedAt != nil,
                         replyAction: msg.deletedAt == nil && writable ? { startReply(msg) } : nil) {
                     if let key = msg.replyToId {
@@ -245,12 +265,13 @@ private struct DmThreadContent: View {
                         }
                     }
                 }
-            }.task(id: rows.last?.id) {
-                if !rows.isEmpty {
-                    _ = try? await engine.call(.markConversationRead(conversationId: conversation.id))
-                }
             }
-        }.safeAreaInset(edge: .bottom, spacing: 0) {
+        }
+    }
+
+    private var timeline: some View {
+        VStack(spacing: 0) {
+            history.frame(maxHeight: .infinity)
             if writable || editing != nil {
                 ChatComposer(draft: $draft, prompt: prompt,
                              context: editing != nil ? "Editing message" : reply.map { "Reply to \($0.senderDisplayName)" },
@@ -259,6 +280,17 @@ private struct DmThreadContent: View {
                              files: editing == nil ? attachments : [], uploading: uploading,
                              removeFile: { id in attachments.removeAll { $0.id == id } },
                              cancel: clearContext, send: send)
+            } else if conversation.isPrivate, let membership {
+                VStack(spacing: 8) {
+                    Text(membership == "not_member" ? "Approve this device from one that already reads this chat." : "Can’t confirm access to this private chat yet.")
+                        .font(KachdTheme.caption).foregroundStyle(KachdTheme.inkSecondary)
+                    HStack {
+                        if membership == "not_member" {
+                            Button("Conversation devices") { showingDevices = true }
+                        }
+                        Button("Check Again") { engine.refresh() }
+                    }.buttonStyle(KachdButtonStyle(.secondary))
+                }.padding(12)
             } else if conversation.encryptionMode == "legacy-archive" {
                 Text("This conversation is read-only.")
                     .font(KachdTheme.caption).foregroundStyle(KachdTheme.inkSecondary).padding(12)
@@ -271,7 +303,7 @@ private struct DmThreadContent: View {
             (conversation.encryptionMode == "pending-setup" && engine.bootstrap?.capabilities.mlsDms == false)
     }
 
-    private var writable: Bool { conversation.isPrivate || plaintext }
+    private var writable: Bool { conversation.isPrivate ? membership == "ready" : plaintext }
 
     private var messagePath: String { "/api/v1/conversations/\(conversation.id)/messages" }
 
@@ -349,10 +381,31 @@ private struct DmThreadContent: View {
         return msg.content
     }
 
+    private func chronological(_ messages: [DmMessageItem]) -> [DmMessageItem] {
+        if messages.allSatisfy({ $0.seq != nil }) {
+            return messages.sorted { ($0.seq ?? 0) < ($1.seq ?? 0) }
+        }
+        return messages.sorted { (messageDate($0.createdAt) ?? .distantPast) < (messageDate($1.createdAt) ?? .distantPast) }
+    }
+
     private func fetchMessages() async throws -> [DmMessageItem] {
         let data = try await engine.call(.listDmMessages(conversationId: conversation.id, cursor: nil))
-        if older.isEmpty { before = try? data["next_cursor"]?.decode(String.self) }
-        return try data.rows("dmMessages")
+        try Task.checkCancellation()
+        if conversation.isPrivate { membership = (try? data["mlsState"]?.decode(String.self)) ?? "unknown" }
+        let head = chronological(try data.rows("dmMessages"))
+        // Preserve rows displaced by new arrivals once we have paged back.
+        // Without an overlap, restart at the new cursor rather than show a gap.
+        if !older.isEmpty, let first = head.first, let overlap = previousHead.firstIndex(where: { $0.id == first.id }) {
+            if overlap > 0 {
+                let known = Set(older.map(\.id))
+                older += previousHead.prefix(overlap).filter { !known.contains($0.id) }
+            }
+        } else {
+            older.removeAll()
+            before = try? data["next_cursor"]?.decode(String.self)
+        }
+        previousHead = head
+        return head
     }
 
     private func loadOlder() {
@@ -361,9 +414,12 @@ private struct DmThreadContent: View {
         engine.perform {
             defer { loadingHistory = false }
             let data = try await engine.call(.listDmMessages(conversationId: conversation.id, cursor: before))
-            let page: [DmMessageItem] = try data.rows("dmMessages")
-            older.append(contentsOf: page)
-            self.before = try? data["next_cursor"]?.decode(String.self)
+            guard self.before == before else { return }
+            let page = chronological(try data.rows("dmMessages"))
+            let known = Set(older.map(\.id))
+            older = page.filter { !known.contains($0.id) } + older
+            let next = try? data["next_cursor"]?.decode(String.self)
+            self.before = page.isEmpty || next == before ? nil : next
         }
     }
 

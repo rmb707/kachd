@@ -12,6 +12,9 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.style.TextAlign
 import androidx.core.graphics.drawable.toDrawable
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -33,6 +36,7 @@ class MainActivity : ComponentActivity() {
         )
         window.setBackgroundDrawable(ObsidianBar.toDrawable())
         intent.data?.let(engine::claim)
+        if (savedInstanceState == null) handlePush(intent)
         setContent {
             val state by engine.state.collectAsStateWithLifecycle()
             KachdTheme {
@@ -40,6 +44,21 @@ class MainActivity : ComponentActivity() {
                     CompositionLocalProvider(LocalEngine provides engine, LocalState provides state) {
                         // Errors render inline (MainShell / SignInScreen banners), never as a blocking modal.
                         when {
+                            state.restorePending -> Box(Modifier.fillMaxSize().safeDrawingPadding().padding(24.dp),
+                                contentAlignment = Alignment.Center) {
+                                Column(Modifier.widthIn(max = 400.dp), horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                                    Text("Couldn’t restore your session", style = MaterialTheme.typography.titleLarge)
+                                    Text(state.error ?: "Your sign-in is saved. Check the connection to ${state.origin} and try again.",
+                                        textAlign = TextAlign.Center)
+                                    Button(onClick = engine::retryRestore, enabled = !state.restoring) {
+                                        Text(if (state.restoring) "Connecting…" else "Try Again")
+                                    }
+                                    TextButton(onClick = engine::forgetSavedLogin, enabled = !state.restoring) {
+                                        Text("Forget sign-in on this device")
+                                    }
+                                }
+                            }
                             state.restoring -> Box(Modifier.fillMaxSize())
                             state.account == null -> SignInScreen()
                             else -> MainShell()
@@ -53,5 +72,17 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         intent.data?.let(engine::claim)
+        handlePush(intent)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        engine.syncPush()
+    }
+
+    private fun handlePush(intent: Intent) {
+        if (intent.action != Push.ACTION) return
+        engine.pushTap.value = PushTap(intent.getStringExtra("deviceId") ?: return,
+            intent.getStringExtra("notificationId") ?: return)
     }
 }

@@ -31,6 +31,8 @@ pub enum DmBody {
 pub trait DmCrypto: Send + Sync {
     fn status(&self) -> MlsDeviceStatus;
     fn can_send_private(&self) -> bool;
+    /// Enrollment and historical readability do not imply current MLS membership.
+    fn missing_membership(&self, _conversation: uuid::Uuid) -> bool { false }
     /// Decrypts an MLS envelope. `None` when this device cannot open it.
     fn open(&self, message: &DmMessageItem) -> Option<String>;
 }
@@ -70,6 +72,12 @@ pub struct DmPolicy {
 
 pub fn policy(conv: &DmConversationSummary, engine: &dyn DmCrypto) -> DmPolicy {
     match conv.encryption_mode.as_str() {
+        MODE_MLS if engine.can_send_private() && engine.missing_membership(conv.id) => DmPolicy {
+            badge: Some(PRIVATE_LABEL),
+            composer: Composer::Disabled("This device has not joined the private conversation."),
+            notice: Some("History only. Open Transfer history → Conversation devices, then approve this device from one already in this chat."),
+            needs_setup: false,
+        },
         MODE_MLS if engine.can_send_private() => {
             DmPolicy { badge: Some(PRIVATE_LABEL), composer: Composer::Enabled, notice: None, needs_setup: false }
         }

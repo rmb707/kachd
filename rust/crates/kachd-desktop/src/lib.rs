@@ -16,6 +16,7 @@ pub mod crypto;
 pub mod emoji;
 pub mod format;
 pub mod icons;
+pub mod media;
 pub mod mls;
 pub mod oidc;
 pub mod realtime;

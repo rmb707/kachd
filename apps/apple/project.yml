@@ -9,6 +9,7 @@ packages:
     exactVersion: 2.7.2
 settings:
   base:
+    KACHD_APNS_ENVIRONMENT: ""
     KACHD_DEFAULT_SERVER_URL: ""
     SWIFT_VERSION: "5.0"
     ARCHS: arm64

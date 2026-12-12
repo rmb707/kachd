@@ -10,6 +10,7 @@ pub mod auth;
 pub mod communities;
 pub mod feed;
 pub mod home;
+pub(crate) mod history;
 pub mod messages;
 pub mod mls_setup;
 pub mod notifications;

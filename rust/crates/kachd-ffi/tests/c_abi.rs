@@ -91,3 +91,25 @@ fn multiple_threads_get_independent_owned_responses() {
         worker.join().unwrap();
     }
 }
+
+#[test]
+fn mobile_history_rejects_unusable_inputs_without_returning_the_phrase() {
+    for command in [
+        serde_json::json!({"op":"mls_export_history", "conversation_id":"invalid"}),
+        serde_json::json!({"op":"mls_import_history", "conversation_id":"invalid", "file_b64":"!", "words":"private fixture"}),
+        serde_json::json!({"op":"mls_import_history", "conversation_id":"invalid", "file_b64":"A".repeat(12*1024*1024), "words":"private fixture"}),
+    ] {
+        let result = call(&serde_json::to_vec(&command).unwrap());
+        assert_eq!(result["ok"], false);
+        assert!(!result.to_string().contains("private fixture"));
+        assert!(result["error"]["message"].as_str().unwrap().contains(
+            if command["op"] == "mls_export_history" {
+                "UUID"
+            } else if command["file_b64"] == "!" {
+                "Invalid history"
+            } else {
+                "8 MiB"
+            }
+        ));
+    }
+}

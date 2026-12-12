@@ -18,7 +18,7 @@ use crate::{
     icons::Icon,
     mls::ClientMlsCrypto,
     realtime::{Realtime, RtEvent, RtStatus, Subscriptions},
-    state::{AppState, CallKind, Load, MlsSetup, Msg, Phase, PickTarget, PickedFile, Route, ToastKind},
+    state::{AppState, Load, MlsSetup, Msg, Phase, PickTarget, PickedFile, Route, ToastKind},
     theme::{self, radius},
     views::{self, Cx},
     widgets,
@@ -41,6 +41,8 @@ pub struct KachdApp {
     /// The real OpenMLS engine (same object as `crypto`), when its encrypted store opened.
     mls: Option<Arc<ClientMlsCrypto>>,
     mls_form: views::mls_setup::SetupForm,
+    history: Option<views::history::Dialog>,
+    media: Option<crate::media::Panel>,
     mls_sync_due: bool,
     last_mls_sync: Instant,
     pub route: Route,
@@ -124,6 +126,8 @@ impl KachdApp {
             crypto,
             mls,
             mls_form: views::mls_setup::SetupForm::default(),
+            history: None,
+            media: None,
             mls_sync_due: false,
             last_mls_sync: Instant::now(),
             route: Route::Home,
@@ -211,6 +215,9 @@ impl KachdApp {
     }
 
     pub fn handle(&mut self, msg: Msg) {
+        if let (Some(media), Msg::Realtime(kachd_protocol::realtime::WsServerEvent::CallUpdated { call })) = (&self.media, &msg) {
+            media.signal(call.clone());
+        }
         match &msg {
             Msg::AuthSession(Ok(r)) => {
                 self.auth.busy = false;
@@ -299,7 +306,20 @@ impl KachdApp {
         }
     }
 
+    fn logout(&mut self) {
+        let media = self.media.take();
+        if let Some(be) = self.backend.clone() {
+            self.spawn_task(async move {
+                if let Some(media) = media { media.shutdown().await; }
+                let _ = be.logout().await;
+                vec![]
+            });
+        }
+    }
+
     fn sign_out_local(&mut self) {
+        self.media = None;
+        self.history = None;
         if let Some(mls) = self.mls.clone() {
             // Drops the in-memory session and every decrypted body; the sealed store stays on disk.
             if let Some(task) = self.spawn_task(async move {
@@ -351,6 +371,7 @@ impl KachdApp {
             Action::LoadThread(t) => s.thread_messages.entry(*t).or_default().begin(),
             Action::Search { .. } => s.search = Load::Loading,
             Action::LoadConversations => s.conversations.begin(),
+            Action::OlderPrivate { conversation, .. } => { s.private_pages.insert(*conversation, Load::Loading); }
             Action::LoadDmMessages { id, .. } => s.dm_messages.entry(*id).or_default().begin(),
             Action::LoadFriends => {
                 s.friends.begin();
@@ -380,6 +401,15 @@ impl KachdApp {
             return;
         }
         match action {
+            Action::OpenHistory(id) => {
+                if self.state.phase == Phase::SignedIn && self.crypto.can_send_private() {
+                    if let Some(conv) = self.state.conversations.data().and_then(|list| list.iter()
+                        .find(|c| c.id == id && c.encryption_mode == MODE_MLS)) {
+                        let title = views::messages::conversation_title(conv, self.state.my_id());
+                        self.history = Some(views::history::Dialog::new(id, title));
+                    }
+                }
+            }
             Action::OpenRequests => {
                 self.go(Route::Messages);
                 self.messages.open_requests();
@@ -443,34 +473,23 @@ impl KachdApp {
                 }
             }
             Action::SwitchServer { url } => {
-                if let Some(be) = self.backend.clone() {
-                    self.spawn_task(async move {
-                        let _ = be.logout().await;
-                        vec![]
-                    });
-                }
+                self.logout();
                 self.config.server_url = url;
                 self.sign_out_local();
             }
-            Action::ReturnToCall => {
-                let target = match self.state.active_call.as_ref().map(|c| &c.kind) {
-                    Some(CallKind::Voice { channel_id, .. }) => {
-                        self.state.find_channel(*channel_id).map(|c| Action::OpenChannel { community: c.community_id, channel: c.id })
-                    }
-                    Some(CallKind::Dm { call, .. }) => Some(Action::OpenConversation(call.conversation_id)),
-                    None => None,
-                };
-                if let Some(t) = target {
-                    self.dispatch(t);
+            Action::Media(request) => {
+                if self.state.phase != Phase::SignedIn || self.media.is_some() || !self.network { return; }
+                if let crate::media::Request::Answer { call, .. } = &request {
+                    if !self.state.incoming.as_ref().is_some_and(|c| c.call.id == call.id) { return; }
+                } else if self.state.incoming.is_some() { return; }
+                if let Some(be) = self.backend.clone() {
+                    self.state.media_busy = true;
+                    self.state.incoming = None;
+                    self.media = Some(crate::media::Panel::new(self.rt.handle(), self.ctx.clone(), be, request));
                 }
             }
             Action::SignOut => {
-                if let Some(be) = self.backend.clone() {
-                    self.spawn_task(async move {
-                        let _ = be.logout().await;
-                        vec![]
-                    });
-                }
+                self.logout();
                 self.sign_out_local();
             }
             Action::ProbeServer { ref url } => {
@@ -649,13 +668,39 @@ impl KachdApp {
                     self.auth.show(ui, &mut cx, self.logo.as_ref(), &self.config.recent_servers);
                 });
             }
-            Phase::SignedIn => self.shell(ctx, &mut actions),
+            Phase::SignedIn => {
+                if self.state.incoming.as_ref().is_some_and(|c| c.started.elapsed() >= Duration::from_secs(60)) {
+                    self.state.incoming = None;
+                }
+                if let Some(media) = &mut self.media {
+                    if let Some(error) = media.show(ctx) {
+                        if let Some(id) = media.channel { actions.push(Action::LoadVoice(id)); }
+                        if let Some(error) = error { self.state.push_toast(ToastKind::Info, error); }
+                        self.media = None;
+                        self.state.media_busy = false;
+                    }
+                }
+                self.shell(ctx, &mut actions);
+            },
         }
         if self.state.phase == Phase::SignedIn {
             views::mls_setup::show(ctx, &self.state, &mut self.mls_form, &mut actions);
         }
         if self.state.phase == Phase::SignedIn {
             self.quick_jump(ctx, &mut actions);
+        }
+        if let Some(dialog) = &mut self.history {
+            let mut restored = false;
+            let id = dialog.conversation;
+            let closed = self.state.phase != Phase::SignedIn || self.route != Route::Messages
+                || self.messages.selected() != Some(id) || !self.crypto.can_send_private()
+                || dialog.show(ctx, &self.rt, self.mls.as_ref(), &mut restored);
+            if restored {
+                self.state.mls_messages.remove(&id);
+                self.state.private_pages.remove(&id);
+                self.mls_sync_due = true;
+            }
+            if closed { self.history = None; }
         }
         self.confirmation_dialog(ctx);
         self.toasts(ctx);
@@ -673,8 +718,8 @@ impl KachdApp {
         self.poll_private_messages(ctx);
 
         // Keep animations (spinners, toasts, call timer) ticking without busy-looping.
-        let busy = !self.state.toasts.is_empty()
-            || self.state.active_call.is_some()
+        let busy = !self.state.toasts.is_empty() || self.state.media_busy
+            || self.state.incoming.is_some()
             || matches!(self.state.phase, Phase::Restoring)
             || self.auth.busy;
         if busy {
@@ -812,7 +857,7 @@ impl KachdApp {
                 .frame(Frame::new().fill(theme::CANVAS).inner_margin(Margin::ZERO))
                 .show(ctx, |ui| self.context_sidebar(ui, actions));
         }
-        if compact && self.state.active_call.is_some() {
+        if compact && self.state.incoming.is_some() {
             egui::TopBottomPanel::bottom("compact_call_dock")
                 .frame(Frame::new().fill(theme::SURFACE_2).inner_margin(10))
                 .show(ctx, |ui| self.call_dock(ui, actions));
@@ -855,68 +900,17 @@ impl KachdApp {
     }
 
     fn call_dock(&self, ui: &mut egui::Ui, actions: &mut Vec<Action>) {
-        if let Some(active) = &self.state.active_call {
-            let incoming = matches!(&active.kind, CallKind::Dm { call, .. } if call.status == "ringing" && Some(call.initiated_by) != self.state.my_id());
+        if let Some(ring) = &self.state.incoming {
             ui.horizontal(|ui| {
-                if let CallKind::Dm { title, .. } = &active.kind {
-                    widgets::avatar(ui, title, 24.0, None);
-                }
-                let (dot, _) = ui.allocate_exact_size(vec2(10.0, 18.0), Sense::hover());
-                widgets::status_dot(ui.painter(), dot.center(), 3.0, if incoming { "offline" } else { "online" }, theme::SURFACE_2);
-                let title = match &active.kind {
-                    CallKind::Dm { title, .. } => title,
-                    CallKind::Voice { channel_name, .. } => channel_name,
-                };
-                if ui.add(egui::Label::new(theme::row_title(title)).truncate().sense(Sense::click())).clicked() {
-                    actions.push(Action::ReturnToCall);
-                }
-                if !incoming {
-                    let elapsed = active.started.elapsed().as_secs();
-                    ui.label(theme::tabular(format!("{:02}:{:02}", elapsed / 60, elapsed % 60)));
-                }
+                widgets::avatar(ui, &ring.title, 24.0, None);
+                ui.add(egui::Label::new(theme::row_title(&ring.title)).truncate());
             });
-            if incoming {
-                ui.label(theme::faint("Incoming call"));
-            }
-            ui.horizontal(|ui| match &active.kind {
-                CallKind::Dm { call, title } if incoming => {
-                    if widgets::primary_button(ui, "Accept").clicked() {
-                        actions.push(Action::AnswerCall { call: call.clone(), title: title.clone(), accept: true });
-                    }
-                    if widgets::danger_button(ui, "Decline").clicked() {
-                        actions.push(Action::AnswerCall { call: call.clone(), title: title.clone(), accept: false });
-                    }
+            ui.label(theme::faint(if ring.call.video { "Incoming video call" } else { "Incoming call" }));
+            ui.horizontal(|ui| {
+                if widgets::primary_button(ui, "Answer").on_hover_text("Join muted, camera off").clicked() {
+                    actions.push(Action::Media(crate::media::Request::Answer { call: ring.call.clone(), name: ring.title.clone() }));
                 }
-                CallKind::Voice { channel_id, .. } => {
-                    if widgets::icon_button(
-                        ui,
-                        if self.state.voice_muted { Icon::MicOff } else { Icon::Mic },
-                        if self.state.voice_muted { "Unmute" } else { "Mute" },
-                    )
-                    .clicked()
-                    {
-                        actions.push(Action::SetVoiceFlags {
-                            channel: *channel_id,
-                            muted: !self.state.voice_muted,
-                            deafened: self.state.voice_deafened,
-                        });
-                    }
-                    if widgets::icon_button(ui, Icon::Speaker, if self.state.voice_deafened { "Undeafen" } else { "Deafen" }).clicked() {
-                        actions.push(Action::SetVoiceFlags {
-                            channel: *channel_id,
-                            muted: self.state.voice_muted,
-                            deafened: !self.state.voice_deafened,
-                        });
-                    }
-                    if widgets::danger_button(ui, "Leave Voice").clicked() {
-                        actions.push(Action::LeaveCall(active.kind.clone()));
-                    }
-                }
-                CallKind::Dm { .. } => {
-                    if widgets::danger_button(ui, "End Call").clicked() {
-                        actions.push(Action::LeaveCall(active.kind.clone()));
-                    }
-                }
+                if widgets::danger_button(ui, "Decline").clicked() { actions.push(Action::DeclineCall(ring.call.id)); }
             });
             widgets::separator(ui);
         }
@@ -925,7 +919,7 @@ impl KachdApp {
     fn context_sidebar(&mut self, ui: &mut egui::Ui, actions: &mut Vec<Action>) {
         ui.painter().vline(ui.max_rect().right() - 0.5, ui.max_rect().y_range(), Stroke::new(1.0_f32, theme::HAIRLINE));
         egui::TopBottomPanel::bottom("user_dock")
-            .exact_height(if self.state.active_call.is_some() { 154.0 } else { 56.0 })
+            .exact_height(if self.state.incoming.is_some() { 154.0 } else { 56.0 })
             .resizable(false)
             .frame(Frame::new().fill(theme::SURFACE_2).inner_margin(Margin::symmetric(12, 10)))
             .show_inside(ui, |ui| {
@@ -1194,6 +1188,14 @@ impl KachdApp {
         self.state.toasts.retain(|t| !dismiss.contains(&t.id));
         for action in retry {
             self.dispatch(action);
+        }
+    }
+}
+
+impl Drop for KachdApp {
+    fn drop(&mut self) {
+        if let Some(media) = self.media.take() {
+            self.rt.block_on(async { let _ = tokio::time::timeout(Duration::from_secs(3), media.shutdown()).await; });
         }
     }
 }

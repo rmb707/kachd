@@ -83,6 +83,11 @@ struct CommunitiesView: View {
     }
 }
 
+private func memberLabel(_ count: Int64, compact: Bool = true) -> String {
+    let number = compact ? compactCount(count) : count.formatted()
+    return count == 1 ? "\(number) member" : "\(number) members"
+}
+
 private struct CommunityRow: View {
     let community: CommunitySummary
 
@@ -97,7 +102,7 @@ private struct CommunityRow: View {
             }
             Spacer(minLength: 0)
             Text(compactCount(community.memberCount)).font(KachdTheme.monoSmall)
-                .foregroundStyle(KachdTheme.inkMuted).accessibilityLabel("\(community.memberCount) members")
+                .foregroundStyle(KachdTheme.inkMuted).accessibilityLabel(memberLabel(community.memberCount, compact: false))
             UnreadBadge(count: community.unreadCount)
         }.insetRow(leading: 68)
     }
@@ -149,7 +154,7 @@ struct CommunityActionSheet: View {
                     .onChange(of: input) { preview = nil }
                 Button("Preview Invite", action: previewInvite).buttonStyle(KachdButtonStyle(.secondary)).disabled(input.isEmpty)
                 if let preview {
-                    InfoRow(icon: "person.3", title: preview.communityName, detail: "\(compactCount(preview.memberCount)) members")
+                    InfoRow(icon: "person.3", title: preview.communityName, detail: memberLabel(preview.memberCount))
                     Button("Join Community") { engine.perform { try await engine.mutate(.redeemInvite(code: preview.code)); joined += 1 } }
                         .buttonStyle(KachdButtonStyle(.inverse))
                 }
@@ -250,7 +255,7 @@ struct ChannelsView: View {
                 if let description = community.description, !description.isEmpty {
                     Text(description).font(KachdTheme.small).foregroundStyle(KachdTheme.inkSecondary)
                 }
-                Text("\(compactCount(community.memberCount)) members").font(KachdTheme.monoSmall)
+                Text(memberLabel(community.memberCount)).font(KachdTheme.monoSmall)
                     .foregroundStyle(KachdTheme.inkSecondary)
                 ViewThatFits(in: .horizontal) {
                     HStack(spacing: 8) { actions }

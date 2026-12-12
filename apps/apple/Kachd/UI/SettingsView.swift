@@ -106,6 +106,8 @@ struct SettingsView: View {
             }
         }
         SettingsPanel(title: "Notifications", icon: "bell") {
+            PushPreferences()
+            Hairline()
             Loaded(fetch: { try await engine.call(.getAccountSettings).decode(AccountSettings.self) }) { settings in
                 NotificationPreferences(settings: settings)
             }

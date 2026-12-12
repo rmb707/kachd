@@ -60,6 +60,10 @@ enum JSONValue: Codable, Equatable, Sendable {
     }
 }
 
+private struct SessionRejected: LocalizedError {
+    var errorDescription: String? { "Your session has expired. Please sign in again." }
+}
+
 private struct ApiEnvelope: Decodable {
     struct Failure: Decodable { let code: String; let message: String }
     let ok: Bool
@@ -68,7 +72,10 @@ private struct ApiEnvelope: Decodable {
 
     static func unpack(_ bytes: Data) throws -> JSONValue {
         let result = try JSONDecoder().decode(Self.self, from: bytes)
-        guard result.ok else { throw ClientFailure(result.error?.message ?? "The server declined the request.") }
+        guard result.ok else {
+            if result.error?.code == "unauthorized" { throw SessionRejected() }
+            throw ClientFailure(result.error?.message ?? "The server declined the request.")
+        }
         return result.data ?? .null
     }
 }
@@ -98,6 +105,8 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate {
 @MainActor
 final class KachdEngine: ObservableObject {
     @Published var bootstrap: BootstrapResponse?
+    @Published private(set) var restorePending = false
+    @Published private(set) var restoring = false
     @Published var error: String? {
         didSet { if error != nil { errorFeedback += 1 } }
     }
@@ -302,21 +311,40 @@ final class KachdEngine: ObservableObject {
     }
 
     func start() async {
+        guard !restoring, bootstrap == nil else { return }
+        restoring = true
+        defer { restoring = false }
         await bridge.reset(generation)
         guard let url = try? Self.canonical(origin) else { return }
-        if UserDefaults.standard.dictionary(forKey: deletionMarker(url)) != nil {
-            do { try await configure(url) }
-            catch { self.error = "Unable to finish removing this account’s local data. Try again from this server."; return }
-        }
-        guard let saved = try? KeychainStore.read(url, "session") else { return }
         do {
+            if UserDefaults.standard.dictionary(forKey: deletionMarker(url)) != nil {
+                try await configure(url)
+            }
+            guard let saved = try KeychainStore.read(url, "session") else {
+                NativePush.shared.forget()
+                restorePending = false
+                return
+            }
             try await configure(url)
-            try await restore(saved, url)
-        } catch is CancellationError {
+            do {
+                try await restore(saved, url)
+            } catch is SessionRejected {
+                try KeychainStore.removeToken(url)
+                NativePush.shared.forget()
+            }
+            restorePending = false
         } catch {
-            // Stale or revoked saved session: clear silently and stay on Sign In.
-            try? KeychainStore.removeToken(url)
+            // A network or Keychain error is not a revocation. Keep the pending
+            // tap, but never render account data before a verified bootstrap.
+            restorePending = true
         }
+    }
+
+    func forgetSavedLogin() throws {
+        guard restorePending, !restoring, bootstrap == nil else { return }
+        try KeychainStore.removeToken(Self.canonical(origin))
+        NativePush.shared.forget()
+        restorePending = false
     }
 
     func perform(_ work: @escaping @MainActor () async throws -> Void) {
@@ -395,6 +423,11 @@ final class KachdEngine: ObservableObject {
 
     private func deletionMarker(_ base: String) -> String { "deletedAccount:" + base }
 
+    var pushBinding: String? {
+        guard let token, let account = bootstrap?.user.id else { return nil }
+        return tokenFingerprint("\(origin)\n\(account)\n\(token)")
+    }
+
     private func tokenFingerprint(_ value: String) -> String {
         SHA256.hash(data: Data(value.utf8)).map { String(format: "%02x", $0) }.joined()
     }
@@ -414,6 +447,7 @@ final class KachdEngine: ObservableObject {
         guard let account = bootstrap?.user, let saved = token else { throw ClientFailure("Sign in to continue.") }
         let base = origin
         try await rest("/api/v1/account", method: "DELETE", body: JSONEncoder().encode(["confirmUsername": username]))
+        NativePush.shared.forget()
         UserDefaults.standard.set(["account": account.id, "sessionHash": tokenFingerprint(saved)], forKey: deletionMarker(base))
         polling?.cancel()
         realtimeConnected = false
@@ -431,16 +465,16 @@ final class KachdEngine: ObservableObject {
     func login(_ command: Command, at base: String) async throws {
         try await configure(base)
         let session: AuthSessionResponse = try await call(command).decode()
-        try await finish(session.token, base)
+        let account: BootstrapResponse = try await call(.bootstrap).decode()
+        try finish(session.token, base, account)
     }
 
     func restore(_ saved: String, _ base: String) async throws {
-        try await call(.restoreSession(baseUrl: base, token: saved))
-        try await finish(saved, base)
+        let account: BootstrapResponse = try await call(.restoreSession(baseUrl: base, token: saved)).decode()
+        try finish(saved, base, account)
     }
 
-    private func finish(_ saved: String, _ base: String) async throws {
-        let account: BootstrapResponse = try await call(.bootstrap).decode()
+    private func finish(_ saved: String, _ base: String, _ account: BootstrapResponse) throws {
         guard try Self.canonical(account.canonicalOrigin) == base else { throw ClientFailure("The server origin changed.") }
         try KeychainStore.write(saved, base, "session")
         origin = base; token = saved; bootstrap = account; choosingServer = false
@@ -505,6 +539,7 @@ final class KachdEngine: ObservableObject {
     }
 
     func signOut(chooseServer: Bool = false) async throws {
+        NativePush.shared.forget()
         polling?.cancel()
         realtimeConnected = false
         if let voiceChannel { _ = try? await call(.leaveVoiceChannel(channelId: voiceChannel.id)) }
@@ -530,6 +565,7 @@ final class KachdEngine: ObservableObject {
               let url = URL(string: base + path) else { throw ClientFailure("Invalid API route.") }
         var request = URLRequest(url: url)
         request.httpMethod = method
+        if path.hasPrefix("/api/v1/push/") { request.timeoutInterval = 12 }
         request.httpBody = body
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         if publicOrigin == nil {

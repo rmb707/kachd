@@ -22,6 +22,7 @@
 //!   (`dm-groups/receive`), authenticate the sender's leaf credential against
 //!   the envelope's user/device, and cache plaintext in the sealed store.
 
+mod admission;
 mod native;
 
 use std::{
@@ -67,6 +68,9 @@ use crate::{
 pub use kachd_protocol::ffi::MlsStatusSummary;
 pub use native::{legacy_raw, secure_raw, zeroize_json};
 
+mod history;
+pub use history::{HistoryExport, HistoryImport, MAX_HISTORY_BYTES};
+
 const ENROLLMENT: &str = "mls_enrollment";
 const DEVICE: &str = "mls_device";
 const ENGINE: &str = "mls_engine";
@@ -98,12 +102,14 @@ struct EngineRows {
     rows: String,
 }
 
-#[derive(Clone, Copy, Serialize, Deserialize)]
+#[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct GroupRecord {
     group_id: Uuid,
     /// Highest DS log sequence this device has applied (gap-free cursor).
     processed_seq: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    admission: Option<admission::PendingAdmission>,
 }
 
 /// Publication state of a group this device created, retained until the Add
@@ -619,6 +625,7 @@ impl MlsManager {
         }
         let reservation = secure
             .reserve_key_packages(&ReserveKeyPackagesRequest {
+                target_device_id: None,
                 target_user_ids: members.iter().copied().collect(),
                 reservation_key: format!("mls-setup:{}:{}", conversation.id, Uuid::new_v4()),
             })
@@ -738,6 +745,7 @@ impl MlsManager {
         let record = GroupRecord {
             group_id: group,
             processed_seq: published.envelope.seq,
+            admission: None,
         };
         self.with_engine(|engine| {
             if engine.has_pending_commit(group.as_bytes()).map_err(native_error)? {
@@ -800,6 +808,7 @@ impl MlsManager {
                 let record = GroupRecord {
                     group_id: group,
                     processed_seq: welcome.log_seq,
+                    admission: None,
                 };
                 self.persist_engine(
                     engine,
@@ -845,6 +854,9 @@ impl MlsManager {
             }
         };
         self.sync_locked(api, conversation, group).await?;
+        if self.group(conversation.id)?.is_some_and(|record| record.admission.is_some()) {
+            return Err(ClientError::Input("Retry the pending device admission before sending"));
+        }
         let id = Uuid::new_v4();
         let mut last_error = None;
         for _ in 0..2 {
@@ -997,7 +1009,7 @@ impl MlsManager {
                     return Err(ClientError::Protocol("The MLS log has a gap or is out of order"));
                 }
                 record.processed_seq = envelope.seq;
-                if self.apply(conversation.id, group, envelope, record)? {
+                if self.apply(conversation.id, group, envelope, &mut record)? {
                     received += 1;
                 }
             }
@@ -1013,13 +1025,17 @@ impl MlsManager {
         conversation: Uuid,
         group: Uuid,
         envelope: &MlsLogEnvelope,
-        record: GroupRecord,
+        record: &mut GroupRecord,
     ) -> Result<bool> {
-        let record_entry = (GROUPS.to_owned(), conversation.to_string(), serde_json::to_value(record)?);
         let own = envelope.sender_device_id == self.device.to_string();
         let foreign_group = envelope.mls_group_id != group.to_string();
         self.with_engine(|engine| {
             let local_epoch = engine.epoch(group.as_bytes()).map_err(native_error)? as i64;
+            if record.admission.is_some() && envelope.kind == "commit" {
+                self.resolve_admission(engine, record, envelope, local_epoch, own)?;
+                return self.persist_engine(engine, vec![record.entry(conversation)?]).map(|()| false);
+            }
+            let record_entry = record.entry(conversation)?;
             // Own entries were applied when sent; older epochs predate our membership.
             if own || foreign_group || envelope.epoch < local_epoch || envelope.kind == "welcome" {
                 return self.persist_engine(engine, vec![record_entry]).map(|()| false);
@@ -1101,7 +1117,7 @@ impl MlsManager {
     /// Fills a ciphertext timeline row with locally decrypted plaintext. Rows
     /// this device cannot read keep `content: ""` and their `ciphertextB64`.
     pub fn reveal(&self, item: &mut DmMessageItem) -> Result<()> {
-        if item.encryption_mode != "openmls-v1" {
+        if item.encryption_mode != "openmls-v1" || item.deleted_at.is_some() {
             return Ok(());
         }
         let Some(ciphertext) = item.ciphertext_b64.as_deref() else {
@@ -1116,10 +1132,12 @@ impl MlsManager {
                     item.content = content.clone();
                     item.ciphertext_b64 = None;
                     item.reply_to_id = cached.reply_to_id.or(item.reply_to_id);
+                    return Ok(());
                 }
             }
         }
-        Ok(())
+        // Locally processed MLS messages always win over a transferred copy.
+        self.reveal_transferred(item)
     }
 }
 

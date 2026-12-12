@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kachd.app.R
 import com.kachd.app.rust.*
+import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.JsonObject
 
 /** Locked tab labels (§1.1): the notifications destination is "Alerts" everywhere. */
@@ -95,6 +96,32 @@ private val Route?.stateKey: String
         if (stack.lastOrNull() != route) stack.add(route)
     }
     val back: () -> Unit = { pop() }
+    val tap by engine.pushTap.collectAsState()
+    LaunchedEffect(tap) {
+        val pending = tap ?: return@LaunchedEffect
+        if (engine.acceptsPush(pending)) {
+            val target = runCatching {
+                val item = engine.rest("/api/v1/notifications/${pending.notification}").decode<NotificationItem>()
+                if (item.id == pending.notification && engine.acceptsPush(pending)) {
+                    val destination = engine.alertRoute(item, state.account?.user?.id)
+                    if (!item.read && engine.acceptsPush(pending)) {
+                        runCatching { engine.mutate(Command.MarkNotificationRead(item.id)) }
+                    }
+                    destination
+                } else null
+            }.getOrElse { failure ->
+                if (failure is CancellationException) throw failure
+                null
+            }
+            if (engine.pushTap.value == pending && engine.acceptsPush(pending)) {
+                tab = Tab.Alerts
+                val alerts = stacks.getValue(Tab.Alerts)
+                while (alerts.isNotEmpty()) pop(Tab.Alerts)
+                if (target != null) alerts.add(target)
+            }
+        }
+        engine.pushTap.compareAndSet(pending, null)
+    }
     val openCall: () -> Unit = { call = true }
     val settings: () -> Unit = { if (stack.lastOrNull() != Route.Settings) stack.add(Route.Settings) }
     fun choose(next: Tab) {

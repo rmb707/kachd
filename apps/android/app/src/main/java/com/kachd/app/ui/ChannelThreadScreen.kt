@@ -38,6 +38,9 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.currentStateAsState
 import com.kachd.app.rust.*
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -161,12 +164,10 @@ class ComposerAction(val label: String, val icon: ImageVector, val onClick: () -
             Loaded(route.id, { engine.call(Command.ListMessages(route.id)).rows<MessageItem>("messages")
                 .sortedBy { messageDate(it.createdAt) } }, skeleton = { MessageSkeleton() }) { rows ->
                 val byId = remember(rows) { rows.associateBy { it.id } }
-                ChatTimeline(rows, { it.id }, { it.createdAt }, { it.authorId }) { msg, grouped ->
+                ChatTimeline(rows, { it.id }, { it.createdAt }, { it.authorId },
+                    onRead = { last -> engine.action { engine.call(Command.MarkChannelRead(route.id, last.id)) } }) { msg, grouped ->
                     ChannelMessage(msg, grouped, Modifier.messageActions(msg.deletedAt == null) { menu = msg },
                         msg.replyToId?.let(byId::get), { react(msg, it) }, { poll = it })
-                }
-                LaunchedEffect(rows.lastOrNull()?.id) {
-                    rows.lastOrNull()?.let { last -> engine.action { engine.call(Command.MarkChannelRead(route.id, last.id)) } }
                 }
             }
         }
@@ -330,7 +331,9 @@ private val EmojiGroups = listOf(
 
 @Composable fun <T> ChatTimeline(
     rows: List<T>, id: (T) -> String, stamp: (T) -> String, author: (T) -> String,
-    emptyTitle: String = "No messages yet", content: @Composable (T, Boolean) -> Unit
+    emptyTitle: String = "No messages yet", loadOlder: (() -> Unit)? = null, loadingOlder: Boolean = false,
+    canRead: Boolean = true, onRead: (T) -> Unit,
+    content: @Composable (T, Boolean) -> Unit
 ) {
     if (rows.isEmpty()) {
         EmptyStatePanel(Icons.Rounded.ChatBubbleOutline, emptyTitle)
@@ -338,6 +341,15 @@ private val EmojiGroups = listOf(
     }
     val state = rememberLazyListState()
     val latest = id(rows.last())
+    // In reverse layout item zero is the newest. Wait for the actual layout:
+    // loading a new head or paging back is not itself a read receipt.
+    val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
+    val endVisible by remember(state, latest) { derivedStateOf {
+        state.firstVisibleItemScrollOffset == 0 && state.layoutInfo.visibleItemsInfo.firstOrNull()?.key == latest
+    } }
+    if (canRead && endVisible && lifecycle == Lifecycle.State.RESUMED) {
+        LaunchedEffect(latest) { onRead(rows.last()) }
+    }
     var previousLatest by remember { mutableStateOf(latest) }
     LaunchedEffect(latest) {
         if (latest != previousLatest && state.firstVisibleItemIndex <= 1) state.scrollToItem(0)
@@ -360,6 +372,10 @@ private val EmojiGroups = listOf(
                 if (newDay) DayDivider(stamp(item))
                 content(item, !newDay && author(previous) == author(item) && withinWindow)
             }
+        }
+        if (loadOlder != null) item(key = "load-older") {
+            KachdButton("Load earlier messages", loadOlder, style = KachdButtonStyle.Secondary,
+                enabled = !loadingOlder, busy = loadingOlder)
         }
     }
 }

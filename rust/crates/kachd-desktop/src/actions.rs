@@ -6,7 +6,7 @@
 
 use std::{path::PathBuf, sync::Arc, time::Duration};
 
-use kachd_protocol::{auth::*, community::*, dm::*, messaging::*, vault::*, voice::*};
+use kachd_protocol::{auth::*, community::*, dm::*, messaging::*, vault::*};
 use uuid::Uuid;
 
 use crate::{
@@ -14,7 +14,7 @@ use crate::{
     config,
     mls::{ClientMlsCrypto, Enrollment, MlsError},
     oidc::{self, Pkce},
-    state::{CallKind, MlsSetup, Msg, PickTarget, PickedFile, Route, ToastKind},
+    state::{MlsSetup, Msg, PickTarget, PickedFile, Route, ToastKind},
 };
 
 /// The OpenMLS engine, when this build could open its encrypted store.
@@ -51,7 +51,7 @@ pub enum Action {
     SwitchServer {
         url: String,
     },
-    ReturnToCall,
+    Media(crate::media::Request),
 
     // Session
     ProbeServer {
@@ -96,6 +96,7 @@ pub enum Action {
         community: Option<Uuid>,
     },
     OpenRequests,
+    OpenHistory(Uuid),
     LoadMyFiles,
     LoadAdmin {
         community: Uuid,
@@ -285,6 +286,8 @@ pub enum Action {
         answers: Vec<String>,
     },
     MlsCloseSetup,
+    /// Load the previous timeline page using the sealed per-device history.
+    OlderPrivate { conversation: Uuid, before: Uuid },
     /// Pull new Welcomes/messages and decrypt them.
     MlsSync {
         conversations: Vec<DmConversationSummary>,
@@ -332,27 +335,7 @@ pub enum Action {
     },
 
     // Calls
-    AnswerCall {
-        call: DmCallInfo,
-        title: String,
-        accept: bool,
-    },
-    SetVoiceFlags {
-        channel: Uuid,
-        muted: bool,
-        deafened: bool,
-    },
-    JoinVoice {
-        channel: Uuid,
-        name: String,
-    },
-    LeaveCall(CallKind),
-    StartCall {
-        conversation: Uuid,
-        title: String,
-        video: bool,
-    },
-
+    DeclineCall(Uuid),
     // Notifications
     MarkNotificationRead(Uuid),
     MarkAllNotificationsRead,
@@ -419,6 +402,7 @@ impl Action {
         matches!(
             self,
             Action::OpenRequests
+                | Action::OpenHistory(_)
                 | Action::Navigate(_)
                 | Action::OpenChannel { .. }
                 | Action::OpenConversation(_)
@@ -429,7 +413,7 @@ impl Action {
                 | Action::Intent(_)
                 | Action::SendTyping { .. }
                 | Action::SwitchServer { .. }
-                | Action::ReturnToCall
+                | Action::Media(_)
                 | Action::MlsCloseSetup
         )
     }
@@ -609,6 +593,11 @@ fn mls_error(e: MlsError) -> ApiError {
 /// Private-messaging actions. `None` means this build has no OpenMLS engine.
 async fn run_mls(mls: &MlsHandle, action: Action) -> Vec<Msg> {
     let Some(mls) = mls else {
+        // Background attach runs on every sign-in, including a listen-only call
+        // with no writable device store. Only explicit setup should open a dialog.
+        if matches!(action, Action::MlsAttach { .. }) {
+            return vec![Msg::MlsStatusChanged];
+        }
         return vec![Msg::MlsSetup(MlsSetup::Failed("Private messaging isn't available on this device.".into()))];
     };
     match action {
@@ -635,6 +624,9 @@ async fn run_mls(mls: &MlsHandle, action: Action) -> Vec<Msg> {
             Err(e) => vec![Msg::MlsSetup(MlsSetup::Code { realm_id, realm_origin: String::new(), error: Some(e.0) })],
         },
         Action::MlsFinishSetup { answers } => finish_setup(mls, &answers).await,
+        Action::OlderPrivate { conversation, before } => vec![Msg::OlderPrivate {
+            conversation, before, res: mls.older_private(conversation, before).await.map_err(mls_error),
+        }],
         Action::MlsSync { conversations } => match mls.sync(&conversations).await {
             Ok(items) if items.is_empty() => vec![],
             Ok(items) => vec![Msg::MlsMessages(items)],
@@ -681,6 +673,7 @@ async fn run_inner(be: Backend, mls: MlsHandle, action: Action) -> Vec<Msg> {
         | Action::MlsBeginSetup
         | Action::MlsVerifyCode { .. }
         | Action::MlsFinishSetup { .. }
+        | Action::OlderPrivate { .. }
         | Action::MlsSync { .. }
         | Action::MlsSend { .. }) => run_mls(&mls, a).await,
 
@@ -1079,55 +1072,10 @@ async fn run_inner(be: Backend, mls: MlsHandle, action: Action) -> Vec<Msg> {
         }
 
         // ── Calls ──────────────────────────────────────────────────────────
-        Action::AnswerCall { call, title, accept } => {
-            if accept {
-                let call = tri!(be.accept_dm_call(call.id).await);
-                vec![Msg::CallStarted { call, title }]
-            } else {
-                tri!(be.reject_dm_call(call.id).await);
-                vec![Msg::CallEnded]
-            }
+        Action::DeclineCall(id) => {
+            tri!(be.reject_dm_call(id).await);
+            vec![Msg::CallEnded(id)]
         }
-        Action::SetVoiceFlags { channel, muted, deafened } => {
-            tri!(
-                be.join_voice(channel, &VoiceJoinRequest { muted: Some(muted), deafened: Some(deafened), video_enabled: Some(false) })
-                    .await
-            );
-            let mut result = vec![Msg::VoiceFlags { muted, deafened }];
-            if let Ok(participants) = be.voice_participants(channel).await {
-                result.push(Msg::Voice { channel, participants });
-            }
-            result
-        }
-        Action::JoinVoice { channel, name } => {
-            tri!(be.join_voice(channel, &VoiceJoinRequest { muted: Some(false), deafened: Some(false), video_enabled: Some(false) }).await);
-            let mut out = vec![Msg::VoiceJoined { channel_id: channel, channel_name: name }];
-            if let Ok(participants) = be.voice_participants(channel).await {
-                out.push(Msg::Voice { channel, participants });
-            }
-            out
-        }
-        Action::LeaveCall(kind) => {
-            let res = match &kind {
-                CallKind::Voice { channel_id, .. } => be.leave_voice(*channel_id).await.map(|_| ()),
-                CallKind::Dm { call, .. } => be.end_dm_call(call.id).await.map(|_| ()),
-            };
-            if let Err(e) = res {
-                return vec![Msg::Error(e)];
-            }
-            let mut out = vec![Msg::CallEnded];
-            if let CallKind::Voice { channel_id, .. } = kind {
-                if let Ok(participants) = be.voice_participants(channel_id).await {
-                    out.push(Msg::Voice { channel: channel_id, participants });
-                }
-            }
-            out
-        }
-        Action::StartCall { conversation, title, video } => {
-            let call = tri!(be.start_dm_call(&StartDmCallRequest { conversation_id: conversation, video: Some(video) }).await);
-            vec![Msg::CallStarted { call, title }]
-        }
-
         // ── Notifications ──────────────────────────────────────────────────
         Action::MarkNotificationRead(id) => {
             let _ = be.mark_notification_read(id).await;
@@ -1160,6 +1108,7 @@ async fn run_inner(be: Backend, mls: MlsHandle, action: Action) -> Vec<Msg> {
 
         // Handled by the first arm; kept for exhaustiveness.
         Action::OpenRequests
+        | Action::OpenHistory(_)
         | Action::Navigate(_)
         | Action::OpenChannel { .. }
         | Action::OpenConversation(_)
@@ -1170,7 +1119,7 @@ async fn run_inner(be: Backend, mls: MlsHandle, action: Action) -> Vec<Msg> {
         | Action::Intent(_)
         | Action::SendTyping { .. }
         | Action::SwitchServer { .. }
-        | Action::ReturnToCall
+        | Action::Media(_)
         | Action::MlsCloseSetup => vec![],
     }
 }
@@ -1183,6 +1132,13 @@ pub fn default_server() -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn missing_private_store_does_not_cover_calls_at_sign_in() {
+        let attach = Action::MlsAttach { origin: "http://localhost".into(), token: String::new() };
+        assert!(matches!(run_mls(&None, attach).await.as_slice(), [Msg::MlsStatusChanged]));
+        assert!(matches!(run_mls(&None, Action::MlsBeginSetup).await.as_slice(), [Msg::MlsSetup(MlsSetup::Failed(_))]));
+    }
 
     #[test]
     fn mime_guessing() {
