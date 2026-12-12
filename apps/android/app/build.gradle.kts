@@ -96,6 +96,7 @@ android {
 }
 
 dependencies {
+    testImplementation("junit:junit:4.13.2")
     implementation("com.google.firebase:firebase-messaging:26.0.3")
     implementation("com.google.firebase:firebase-installations:20.0.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.10.2")

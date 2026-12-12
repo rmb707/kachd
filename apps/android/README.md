@@ -40,3 +40,35 @@ Use `adb reverse tcp:8080 tcp:8080` to reach a workstation's local server from a
 ## Switching devices
 
 After enrollment, open a private chat and choose **Conversation devices**. A device already in the chat can approve the new device's code for future messages. **Transfer earlier messages** moves readable text separately using an encrypted file (up to 8 MiB) and 24 words. Neither step replaces the other. See [device approval and history](../../rust/crates/kachd-desktop/README.md#approve-a-new-device-for-a-private-conversation) and the [provider-free alert checks](../../docs/qa/KACHD-E2E.md#local-alerts-on-simulators-and-emulators).
+
+## Calls and sharing
+
+On a LiveKit-enabled server, choose **Voice call** or **Video call** in a DM,
+or open a joined voice channel. Joining starts with your microphone and camera
+off. **Deafen** also mutes your microphone. Undeafening does not turn it back on.
+When another member answers a group call, select **Join ongoing call** in that
+chat to join it yourself. A new invitation does not replace your current call.
+
+- **Start camera** asks for access if needed. Use **Switch camera** to flip it.
+  The camera stops when Kachd goes into the background and stays off on return.
+- **Share screen** opens a confirmation and then the system picker. Choose one app
+  when available. Sharing the whole display can reveal other apps, notifications
+  and private messages. Screen sharing can continue outside Kachd. Device audio is
+  not shared. Use **Stop sharing** in the call or the Android system control.
+- Tap a tile to enlarge it. Hiding the controls does not hang up. Use the call
+  indicator to return. You can stop either video source without stopping the other.
+  Some rooms are listen-only. Call media is separate from OpenMLS messages.
+
+### Android media regression check
+
+```sh
+./gradlew :app:testDebugUnitTest :app:assembleDebug :app:lintDebug
+```
+
+With two test accounts on a disposable server, check camera denial, simultaneous
+camera and single-app sharing, switching camera, stopping each source, background
+and resume, deafen and hangup. Verify the decoded tracks at the other end. With a
+third account in a group, confirm that only an explicit join adds it to the call.
+Before distributing a build, verify the merged manifest and the store declaration
+for the media projection foreground service. Build and unit tests alone do not
+exercise the system picker or a remote participant.

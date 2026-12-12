@@ -82,7 +82,7 @@ private val Route?.stateKey: String
     val holder = rememberSaveableStateHolder()
     val stack = stacks.getValue(tab)
     val current = stack.lastOrNull()
-    var call by remember { mutableStateOf(false) }
+    var call by rememberSaveable { mutableStateOf(false) }
     var audioRetry by remember { mutableIntStateOf(0) }
     val incoming = state.activeCall?.let { it.status == "ringing" && it.initiatedBy != state.account?.user?.id } == true
     val inCall = state.activeCall != null || state.voice != null
@@ -214,7 +214,7 @@ private val Route?.stateKey: String
         currentCall != null -> {
             val caller = callTitle(currentCall.conversationId)
             when {
-                incoming -> "$caller · Incoming call"
+                incoming -> if (currentCall.video) "$caller · Video call" else "$caller · Incoming call"
                 currentCall.status == "ringing" -> "$caller · Calling…"
                 else -> "$caller · $elapsed"
             }
@@ -226,7 +226,8 @@ private val Route?.stateKey: String
 /** Truthful live indicator: ringing shows a ringing glyph; the green dot means live audio only. */
 @Composable private fun LiveIndicator(state: AppState) {
     if (state.activeCall?.status == "ringing") Icon(Icons.Rounded.RingVolume, "Ringing", Modifier.size(16.dp), tint = InkSecondary)
-    else LiveDot()
+    else if (state.audioConnected) LiveDot()
+    else Icon(Icons.Rounded.Sync, "Not connected", Modifier.size(16.dp), tint = InkMuted)
 }
 
 @Composable private fun CallSheet(incoming: Boolean, close: () -> Unit, retry: () -> Unit) {
@@ -236,7 +237,7 @@ private val Route?.stateKey: String
     val currentCall = state.activeCall
     val voice = state.voice
     val label = liveLabel(state, incoming)
-    Sheet(if (currentCall != null) callTitle(currentCall.conversationId) else voice?.let { "#${it.name}" } ?: "Voice", close, detents = true) {
+    Sheet(if (currentCall != null) callTitle(currentCall.conversationId) else voice?.let { "#${it.name}" } ?: "Voice", close) {
         MonolithCard(contentPadding = PaddingValues(16.dp), spacing = 6.dp) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 LiveIndicator(state)
@@ -249,22 +250,37 @@ private val Route?.stateKey: String
                     Action("Decline", style = KachdButtonStyle.Danger, modifier = Modifier.weight(1f), icon = Icons.Rounded.CallEnd,
                         haptic = HapticFeedbackType.LongPress) {
                         engine.rest("/api/v1/dm-calls/${currentCall.id}/reject", "POST")
-                        engine.setCall(null); close()
+                        if (engine.state.value.activeCall?.id == currentCall.id) { engine.setCall(null); close() }
                     }
                     Action("Accept", modifier = Modifier.weight(1f), icon = Icons.Rounded.Call, haptic = HapticFeedbackType.Confirm) {
                         val result = engine.call(Command.AcceptDmCall(currentCall.id))
-                        engine.setCall(((result as? JsonObject)?.get("activeCall") ?: result).decode<DmCallInfo>())
+                        if (engine.state.value.activeCall?.id == currentCall.id) {
+                            engine.setCall(((result as? JsonObject)?.get("activeCall") ?: result).decode<DmCallInfo>())
+                        }
                     }
                 }
             } else {
                 CallAudio(retry)
                 KachdButton("End Call", {
                     haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                    engine.action { engine.mutate(Command.EndDmCall(currentCall.id)); engine.setCall(null); close() }
+                    if (engine.state.value.activeCall?.id == currentCall.id) {
+                        engine.setCall(null)
+                        close()
+                        engine.action { engine.mutate(Command.EndDmCall(currentCall.id)) }
+                    }
                 }, Modifier.fillMaxWidth(), KachdButtonStyle.Danger, icon = Icons.Rounded.CallEnd)
+                ConnectedGallery()
             }
         } else if (voice != null) {
             CallAudio(retry)
+            KachdButton("Leave Voice", {
+                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                engine.action {
+                    if (engine.state.value.voice?.id == voice.id) engine.toggleVoiceChannel(voice)
+                    close()
+                }
+            }, Modifier.fillMaxWidth(), KachdButtonStyle.Danger, icon = Icons.Rounded.CallEnd)
+            ConnectedGallery()
             Eyebrow("In voice", inset = 0.dp)
             Loaded(fetch = { engine.rest("/api/v1/voice/${voice.id}/participants").rows<VoiceParticipant>("participants") }) { participants ->
                 Column {
@@ -283,10 +299,6 @@ private val Route?.stateKey: String
                     }
                 }
             }
-            KachdButton("Leave Voice", {
-                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                engine.action { engine.mutate(Command.LeaveVoiceChannel(voice.id)); engine.setVoice(null); close() }
-            }, Modifier.fillMaxWidth(), KachdButtonStyle.Danger, icon = Icons.Rounded.CallEnd)
         }
     }
 }
@@ -299,6 +311,7 @@ private val Route?.stateKey: String
         Row(Modifier.height(40.dp).padding(start = 8.dp, end = 14.dp), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             LiveIndicator(state)
+            CaptureBadge()
             Text(label, style = KachdType.Mono.copy(fontSize = 13.sp, fontWeight = FontWeight.Medium), maxLines = 1,
                 overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 240.dp))
             if (state.deafened) Icon(Icons.Rounded.HeadsetOff, "Deafened", Modifier.size(16.dp), tint = InkSecondary)
@@ -319,8 +332,10 @@ private val Route?.stateKey: String
         modifier = Modifier.padding(horizontal = 4.dp).semantics { contentDescription = if (ringing) "Call ringing" else "Return to call, $elapsed" }) {
         Row(Modifier.height(32.dp).padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            CaptureBadge()
             if (ringing) Icon(Icons.Rounded.RingVolume, null, Modifier.size(16.dp), tint = InkSecondary)
-            else Icon(Icons.Rounded.GraphicEq, null, Modifier.size(16.dp), tint = StatusOnline)
+            else if (state.audioConnected) Icon(Icons.Rounded.GraphicEq, null, Modifier.size(16.dp), tint = StatusOnline)
+            else Icon(Icons.Rounded.Sync, "Not connected", Modifier.size(16.dp), tint = InkMuted)
             Text(if (ringing) "Ringing" else elapsed, style = KachdType.MonoXs, color = Ink, maxLines = 1)
         }
     }
@@ -421,13 +436,23 @@ private val Route?.stateKey: String
     }
 }
 
+@Composable private fun ConnectedGallery() {
+    val media by LocalEngine.current.video.collectAsState()
+    media?.let { key(it) { VideoGallery(it) } }
+}
+
 @Composable private fun CallAudio(retry: () -> Unit) {
     val state = LocalState.current
     val engine = LocalEngine.current
     val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
+    val media by engine.video.collectAsState()
+    var requested by remember(media) { mutableStateOf<CallVideo?>(null) }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted && engine.state.value.audioTarget == state.audioTarget) engine.action { engine.setMicrophone(true) }
+        val session = requested ?: return@rememberLauncherForActivityResult
+        requested = null
+        if (granted) engine.action { engine.setMicrophone(session, true) }
+        else session.message("Allow microphone access in Settings to speak.")
     }
     when {
         state.audioConnected -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -436,8 +461,11 @@ private val Route?.stateKey: String
                 {
                     haptics.performHapticFeedback(if (state.microphoneOn) HapticFeedbackType.ToggleOff else HapticFeedbackType.ToggleOn)
                     if (state.microphoneOn || context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-                        engine.action { engine.setMicrophone(!state.microphoneOn) }
-                    } else permission.launch(Manifest.permission.RECORD_AUDIO)
+                        media?.let { session -> engine.action { engine.setMicrophone(session, !state.microphoneOn) } }
+                    } else {
+                        requested = media
+                        permission.launch(Manifest.permission.RECORD_AUDIO)
+                    }
                 },
                 Modifier.weight(1f), KachdButtonStyle.Secondary, enabled = !state.deafened,
                 icon = if (state.microphoneOn) Icons.Rounded.MicOff else Icons.Rounded.Mic,
@@ -446,7 +474,7 @@ private val Route?.stateKey: String
                 if (state.deafened) "Undeafen" else "Deafen",
                 {
                     haptics.performHapticFeedback(if (state.deafened) HapticFeedbackType.ToggleOn else HapticFeedbackType.ToggleOff)
-                    engine.action { engine.setDeafened(!state.deafened) }
+                    media?.let { session -> engine.action { engine.setDeafened(session, !state.deafened) } }
                 },
                 Modifier.weight(1f), KachdButtonStyle.Secondary,
                 icon = if (state.deafened) Icons.Rounded.Headset else Icons.Rounded.HeadsetOff,
@@ -458,4 +486,5 @@ private val Route?.stateKey: String
             LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp), color = Primary, trackColor = Surface3)
         }
     }
+    if (state.audioConnected) media?.let { key(it) { CallVideoView(it) } }
 }

@@ -73,15 +73,58 @@ private struct Check {
         }
     }
 
+    private struct Inputs: Decodable {
+        struct Group: Decodable {
+            let user: String
+            let ring, others, joined, ended: DmCallInfo
+        }
+        let grants: [String]
+        let password: String?
+        let group: Group
+    }
+
+    private static func checkInvites(_ group: Inputs.Group) throws {
+        let (user, ring, others, joined, ended) = (group.user, group.ring, group.others, group.joined, group.ended)
+        var second = ring
+        second.id = "unrelated"
+        func event(_ call: DmCallInfo, _ current: DmCallInfo?, inVoice: Bool = false) -> DmCallInfo? {
+            CallPolicy.onEvent(call, current: current, user: user, inVoice: inVoice)
+        }
+        guard let start = messageDate(ring.startedAt) else { throw Failure(message: "Bad server call timestamp") }
+        try expect(CallPolicy.ringCheckDelay(ring, now: start.addingTimeInterval(40)) == 21 &&
+                   CallPolicy.ringCheckDelay(ring, now: start.addingTimeInterval(120)) == 1 &&
+                   CallPolicy.ringCheckDelay(ring, now: start.addingTimeInterval(-120)) == 61,
+                   "ring timeout survives reconnect and clock skew")
+        try expect(event(ring, nil) == ring && event(joined, ring) == joined, "invitation and own answer accepted")
+        try expect(event(others, ring) == nil && CallPolicy.restore([others], user: user, currentID: nil, inVoice: false) == nil,
+                   "another group member answering cannot join this account")
+        try expect(event(second, joined) == joined && event(ring, joined) == joined && event(ended, joined) == nil,
+                   "stale and unrelated invitations do not replace a live call")
+        try expect(event(ring, nil, inVoice: true) == nil && CallPolicy.restore([joined], user: user, currentID: nil, inVoice: true) == nil,
+                   "voice channel controls retained")
+        try expect(CallPolicy.restore([second, joined], user: user, currentID: nil, inVoice: false) == joined,
+                   "recovery prefers a joined room")
+        var invites: [String: DmCallInfo] = [:]
+        func update(_ call: DmCallInfo) { CallPolicy.updateInvitations(&invites, call: call, user: user) }
+        update(others); update(ring)
+        try expect(invites == [others.conversationId: others], "ongoing group call offered in the right chat")
+        update(joined)
+        try expect(invites.isEmpty && event(joined, nil) == joined, "explicit late join replaces the invitation")
+        update(others); update(ended)
+        try expect(invites.isEmpty, "hangup clears the ongoing call")
+    }
+
     @available(macOS 14.4, *)
     static func run() async throws {
         let args = CommandLine.arguments
         guard args.count == 3, ["direct", "relay"].contains(args[1]) else { throw Failure(message: "Expected transport and capture directory") }
         let out = URL(fileURLWithPath: args[2], isDirectory: true)
-        let tokens = try JSONDecoder().decode([String].self, from: FileHandle.standardInput.readDataToEndOfFile())
+        let input = try JSONDecoder().decode(Inputs.self, from: FileHandle.standardInput.readDataToEndOfFile())
+        try checkInvites(input.group)
+        let tokens = input.grants
         let relay = args[1] == "relay"
-        guard tokens.count == (relay ? 3 : 2) else { throw Failure(message: "Expected two grants and, for relay only, a temporary TURN password on stdin") }
-        let ice = relay ? [IceServer(urls: ["turn:127.0.0.1:18783?transport=udp"], username: "kachdqa", credential: tokens[2])] : []
+        guard tokens.count == 2, relay == (input.password != nil) else { throw Failure(message: "Expected two grants and, for relay only, a temporary TURN password on stdin") }
+        let ice = input.password.map { [IceServer(urls: ["turn:127.0.0.1:18783?transport=udp"], username: "kachdqa", credential: $0)] } ?? []
         let options = ConnectOptions(reconnectAttempts: 0, iceServers: ice, iceTransportPolicy: relay ? .relay : .all)
         let origin = CallVideo(), viewer = CallVideo()
         let senderDelegate = AudioRoomDelegate { origin.refresh($0) }

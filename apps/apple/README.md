@@ -65,6 +65,9 @@ On a LiveKit-enabled server, choose **Voice call** or **Video call** from a DM,
 or open the controls for a joined voice channel. Starting or accepting a video
 invitation does not start your microphone, camera or screen capture. Use each
 control separately. Tap a participant’s camera or shared content to enlarge it.
+**Deafen** mutes the microphone; undeafening does not turn it back on. When
+someone else answers a group call, choose **Join ongoing call** in that chat
+to join it yourself. A new invitation does not replace your current call.
 
 - **Mac:** use the macOS picker to choose one window or one display. Canceling
   the picker does not select a default display.
@@ -88,7 +91,8 @@ Tests/build-call-check.sh
 python3 Tests/check-call.py --disposable
 ```
 
-The check creates three users, exercises DM authorization, and links the Debug
+The check creates three users, checks group invitations and explicit late joins
+against real call history, exercises DM authorization, and links the Debug
 app’s actual media code. A second LiveKit participant decodes a generated camera
 pattern and a real capture of the test’s own window. It exercises independent
 stop/restart, mute, stale-room rejection and hangup. Frames are written under
