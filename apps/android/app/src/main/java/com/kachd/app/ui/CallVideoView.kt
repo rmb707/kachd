@@ -56,7 +56,9 @@ import livekit.org.webrtc.RendererCommon
         shareRequest = false
         if (result.resultCode == Activity.RESULT_OK) result.data?.let(session::share)
     }
-    if (!state.canUseCamera && !state.canShare && !state.broadcasting) {
+    if (state.reconnecting) {
+        Text("Reconnecting…", style = KachdType.Caption, color = InkSecondary)
+    } else if (!state.canUseCamera && !state.canShare && !state.broadcasting) {
         Text("Watching only", style = KachdType.Caption, color = InkSecondary)
     }
     state.problem?.let { ErrorBanner(it, dismiss = { session.message(null) }) }
