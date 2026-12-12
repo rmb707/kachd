@@ -10,8 +10,8 @@ Design tokens and rules follow `/DESIGN.md`.
 # 1. Build Rust static libraries & package Frameworks/KachdCore.xcframework
 ./build-rust-apple.sh
 
-# 2. Build iOS Simulator target
-xcodebuild -project Kachd.xcodeproj -scheme KachdiOS -configuration Debug -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
+# 2. Build iOS Simulator target with local signing for Keychain access
+xcodebuild -project Kachd.xcodeproj -scheme KachdiOS -configuration Debug -destination 'generic/platform=iOS Simulator' CODE_SIGN_IDENTITY=- build
 
 # 3. Build macOS target
 xcodebuild -project Kachd.xcodeproj -scheme KachdmacOS -configuration Debug -destination 'platform=macOS,arch=arm64' CODE_SIGNING_ALLOWED=NO build
@@ -28,6 +28,7 @@ A saved server takes precedence. Bare domains use HTTPS, and HTTP is accepted on
 
 ```sh
 python3 validate_contracts.py
+python3 -m unittest test_verify_push test_android_manifest
 ```
 
 ## Optional Apple push notifications
@@ -44,6 +45,13 @@ re-sign with a non-push entitlement file. To gate distribution, unpack the IPA
 or PKG locally and run `python3 verify_push.py /path/to/exported.app --topic YOUR_BUNDLE_ID`.
 It checks the actual signature, app identifier, APNs entitlement and Info.plist,
 not just the provisioning profile. This does not contact APNs.
+
+For the Mac App Store, keep the staging directory private (`0700`), but set
+`umask 022` inside the shell that archives, exports and expands the package.
+Use `pkgutil --expand-full Kachd.pkg expanded` and check the `.app` inside
+the expanded payload, not just the archive. The verifier rejects files and
+directories inaccessible to other users (Apple validation error 90255).
+Rebuild a rejected package rather than changing the signed payload in place.
 
 The server must configure the matching APNs topic (the final bundle ID) and
 signing key. Set the server’s `KACHD_APNS_ENVIRONMENT` to `sandbox` for

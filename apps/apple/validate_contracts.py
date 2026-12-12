@@ -213,11 +213,21 @@ def check_apple_copy():
 
 
 
-def check_android():
-    manifest = ET.parse(ANDROID / "app/src/main/AndroidManifest.xml")
+def check_android_manifest(manifest, *, release=False):
+    """Check source declarations and the resolved base manifest dumped by bundletool."""
     ns = "{http://schemas.android.com/apk/res/android}"
+    tools_node = "{http://schemas.android.com/tools}node"
+    package = "com.kachd.app"
+    app = manifest.find("application")
+    require(app is not None and app.get(ns + "enabled", "true") == "true", "Missing or disabled Android application")
+    if release:
+        require(manifest.get("package") == package, "Wrong release application ID")
+        require(app.get(ns + "debuggable", "false") == "false" and app.get(ns + "allowBackup") == "false",
+                "Release must disable debugging and backup")
+        sdk = manifest.find("uses-sdk")
+        require(sdk is not None and int(sdk.get(ns + "targetSdkVersion", "0")) >= 36, "Release targets an old SDK")
     permissions = {p.get(ns + "name") for p in manifest.findall("uses-permission")
-                   if p.get("{http://schemas.android.com/tools}node") != "remove"}
+                   if p.get(tools_node) != "remove" and p.get(ns + "maxSdkVersion") is None}
     require({
         "android.permission.INTERNET",
         "android.permission.POST_NOTIFICATIONS",
@@ -226,30 +236,44 @@ def check_android():
         "android.permission.FOREGROUND_SERVICE",
         "android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION",
     } <= permissions, "Missing notification or media permission")
-    features = {f.get(ns + "name"): f.get(ns + "required") for f in manifest.findall("uses-feature")}
+    features = {f.get(ns + "name"): f.get(ns + "required") for f in manifest.findall("uses-feature")
+                if f.get(tools_node) != "remove"}
     require(all(features.get("android.hardware." + name) == "false" for name in ("camera", "camera.autofocus", "microphone")),
             "Camera and microphone hardware must remain optional")
-    require('applicationId = "com.kachd.app"' in (ANDROID / "app/build.gradle.kts").read_text() and
-            any(e.get(ns + "scheme") == "${applicationId}.auth" and e.get(ns + "host") == "callback"
-                for e in manifest.findall(".//data")), "Callback must be scoped to the installed application ID")
+    scheme = package + ".auth" if release else "${applicationId}.auth"
+    require(any(e.get(ns + "scheme") == scheme and e.get(ns + "host") == "callback"
+                for e in app.findall("activity/intent-filter/data")), "Callback must be scoped to the installed application ID")
     flags = {m.get(ns + "name"): m.get(ns + "value") for m in manifest.findall("application/meta-data")}
     require(flags.get("firebase_messaging_installation_id_enabled") == "true",
             "FirebaseMessaging.register() is disabled without Installation ID mode")
     require(flags.get("firebase_messaging_auto_init_enabled") == "false" and
             flags.get("firebase_analytics_collection_enabled") == "false", "Firebase must not auto-start")
-    require(any(p.get(ns + "name") == "com.google.firebase.provider.FirebaseInitProvider" and
-                p.get("{http://schemas.android.com/tools}node") == "remove"
-                for p in manifest.findall("application/provider")), "FirebaseInitProvider must not bypass consent")
-    require(any(s.get(ns + "name") == ".PushService" and s.get(ns + "exported") == "false" and
-                any(a.get(ns + "name") == "com.google.firebase.MESSAGING_EVENT"
-                    for a in s.findall("intent-filter/action")) for s in manifest.findall("application/service")),
-            "Missing private Firebase message service")
-    require(any(s.get(ns + "name") == "io.livekit.android.room.track.screencapture.ScreenCaptureService" and
-                s.get("{http://schemas.android.com/tools}node") != "remove" and
-                s.get(ns + "exported") == "false" and s.get(ns + "stopWithTask") == "true" and
-                s.get(ns + "foregroundServiceType") == "mediaProjection"
-                for s in manifest.findall("application/service")),
-            "Missing private projection service with stopWithTask")
+    init = [p for p in app.findall("provider") if p.get(ns + "name") == "com.google.firebase.provider.FirebaseInitProvider"]
+    require(not init if release else len(init) == 1 and init[0].get(tools_node) == "remove",
+            "FirebaseInitProvider must not bypass consent")
+
+    def private_service(name):
+        services = [s for s in app.findall("service") if s.get(ns + "name") == name]
+        require(len(services) == 1 and services[0].get(tools_node) != "remove" and
+                services[0].get(ns + "enabled", "true") == "true" and services[0].get(ns + "exported") == "false",
+                f"Expected one enabled private service: {name}")
+        return services[0]
+
+    push = private_service(package + ".PushService" if release else ".PushService")
+    require(any(a.get(ns + "name") == "com.google.firebase.MESSAGING_EVENT"
+                for a in push.findall("intent-filter/action")), "Missing Firebase messaging intent")
+    screen = private_service("io.livekit.android.room.track.screencapture.ScreenCaptureService")
+    kind = screen.get(ns + "foregroundServiceType", "")
+    # bundletool can print the resolved Android mediaProjection flag as an integer.
+    if release and re.fullmatch(r"0x[0-9a-fA-F]+|[0-9]+", kind):
+        kind = int(kind, 16 if kind.startswith("0x") else 10)
+    require(screen.get(ns + "stopWithTask") == "true" and kind in ("mediaProjection", 0x20),
+            "Expected only mediaProjection with stopWithTask")
+
+
+def check_android():
+    require('applicationId = "com.kachd.app"' in (ANDROID / "app/build.gradle.kts").read_text(), "Wrong application ID")
+    check_android_manifest(ET.parse(ANDROID / "app/src/main/AndroidManifest.xml").getroot())
     for f in (ANDROID / "app/src/main/res").rglob("*.xml"):
         ET.parse(f)
     for file in KOTLIN.rglob("*.kt"):
@@ -266,6 +290,7 @@ def check_android():
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--android", action="store_true", help="Require JDK 17 and Android SDK 36; compile, test and lint")
+    parser.add_argument("--android-release-manifest", type=Path, help="Check the final base XML from bundletool dump manifest")
     args = parser.parse_args()
     commands, models = schema()
     rust_names = re.findall(r"^    ([A-Z]\w+)(?:,| \{)$", (RUST / "ffi.rs").read_text().split("pub enum FfiCommand {")[1].split("\n}")[0], re.M)
@@ -283,6 +308,9 @@ def main():
     check_design()
     check_apple_copy()
     check_android()
+    if args.android_release_manifest:
+        check_android_manifest(ET.parse(args.android_release_manifest).getroot(), release=True)
+        print("Android release manifest: identity, SDK, backup, callback, consent and media services passed")
     for script in [APPLE / "build-rust-apple.sh", ANDROID / "build-rust-android.sh"]:
         subprocess.run(["bash", "-n", str(script)], check=True)
     if shutil.which("swiftc"):
