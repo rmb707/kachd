@@ -66,15 +66,24 @@ struct ChannelThreadView: View {
                 let byID = Dictionary(rows.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
                 ChatTimeline(rows: rows, stamp: \.createdAt, author: \.authorId,
                     emptyTitle: "No messages yet",
-                    loadOlder: before == nil ? nil : { loadOlder() }, loadingOlder: loadingHistory) { msg, grouped in
+                    loadOlder: before == nil ? nil : { loadOlder() }, loadingOlder: loadingHistory,
+                    onRead: { last in
+                        _ = try? await engine.call(.markChannelRead(channelId: channelId, lastReadMessageId: last.id))
+                    }) { msg, grouped in
                     messageRow(msg, grouped: grouped, parent: msg.replyToId.flatMap { byID[$0] })
                 }
-                .task(id: rows.last?.id) {
-                    if let last = rows.last {
-                        _ = try? await engine.call(.markChannelRead(channelId: channelId, lastReadMessageId: last.id))
-                    }
-                }
             }
+            // Reserve the composer's actual height in the timeline viewport. A
+            // safe-area overlay can cover the last row when the keyboard opens.
+            .frame(maxHeight: .infinity)
+            ChatComposer(draft: $draft, prompt: "Message #\(name)",
+                         context: editing != nil ? "Editing message" : reply.map { "Reply to \($0.authorDisplayName)" },
+                         detail: (editing ?? reply)?.content, busy: sending, focus: focus,
+                         add: editing == nil && capabilities?.channelAttachments == true ? { pickingFile = true } : nil,
+                         poll: editing == nil && capabilities?.channelPolls == true ? { panel = .poll } : nil,
+                         files: editing == nil ? attachments : [], uploading: uploading,
+                         removeFile: { id in attachments.removeAll { $0.id == id } },
+                         cancel: clearContext, send: send)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(KachdTheme.surface1)
@@ -91,16 +100,6 @@ struct ChannelThreadView: View {
         }
         .toolbarBackground(KachdTheme.surface1, for: .navigationBar)
         #endif
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            ChatComposer(draft: $draft, prompt: "Message #\(name)",
-                         context: editing != nil ? "Editing message" : reply.map { "Reply to \($0.authorDisplayName)" },
-                         detail: (editing ?? reply)?.content, busy: sending, focus: focus,
-                         add: editing == nil && capabilities?.channelAttachments == true ? { pickingFile = true } : nil,
-                         poll: editing == nil && capabilities?.channelPolls == true ? { panel = .poll } : nil,
-                         files: editing == nil ? attachments : [], uploading: uploading,
-                         removeFile: { id in attachments.removeAll { $0.id == id } },
-                         cancel: clearContext, send: send)
-        }
         .task {
             if engine.bootstrap?.capabilities.websocketRealtime == true {
                 try? await engine.subscribe(channel: channelId)
@@ -517,37 +516,57 @@ struct ChatTimeline<Row: Identifiable, Content: View>: View {
     let emptyTitle: String
     var loadOlder: (() -> Void)? = nil
     var loadingOlder = false
+    var canRead = true
+    let onRead: (Row) async -> Void
     @ViewBuilder var row: (Row, Bool) -> Content
+    @Environment(\.scenePhase) private var phase
     @State private var following = true
+    @State private var endVisible = false
 
     var body: some View {
         ScrollViewReader { proxy in
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 0) {
-                    if rows.isEmpty { Empty(title: emptyTitle, icon: "bubble.left") }
-                    if let loadOlder {
-                        Button(loadingOlder ? "Loading…" : "Load Older Messages", action: loadOlder)
-                            .buttonStyle(KachdButtonStyle(.ghost)).disabled(loadingOlder)
-                    }
-                    ForEach(Array(rows.enumerated()), id: \.element.id) { index, item in
-                        let previous = index > 0 ? rows[index - 1] : nil
-                        let newDay = previous.map { localDay($0[keyPath: stamp]) != localDay(item[keyPath: stamp]) } ?? true
-                        if newDay {
-                            DayDivider(stamp: item[keyPath: stamp])
+            GeometryReader { viewport in
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 0) {
+                        if rows.isEmpty { Empty(title: emptyTitle, icon: "bubble.left") }
+                        if let loadOlder {
+                            Button(loadingOlder ? "Loading…" : "Load Older Messages", action: loadOlder)
+                                .buttonStyle(KachdButtonStyle(.ghost)).disabled(loadingOlder)
                         }
-                        let grouped = !newDay && previous?[keyPath: author] == item[keyPath: author] &&
-                            isClose(previous?[keyPath: stamp], item[keyPath: stamp])
-                        row(item, grouped).id(item.id)
+                        ForEach(Array(rows.enumerated()), id: \.element.id) { index, item in
+                            let previous = index > 0 ? rows[index - 1] : nil
+                            let newDay = previous.map { localDay($0[keyPath: stamp]) != localDay(item[keyPath: stamp]) } ?? true
+                            if newDay {
+                                DayDivider(stamp: item[keyPath: stamp])
+                            }
+                            let grouped = !newDay && previous?[keyPath: author] == item[keyPath: author] &&
+                                isClose(previous?[keyPath: stamp], item[keyPath: stamp])
+                            row(item, grouped).id(item.id)
+                        }
+                        // Lazy stacks can construct offscreen rows. Acknowledge only when
+                        // the bottom edge is actually in view and this scene is active.
+                        Color.clear.frame(height: 1).id("latest")
+                            .onAppear { following = true }
+                            .onDisappear { following = false; endVisible = false }
+                            .onGeometryChange(for: Bool.self) { proxy in
+                                let edge = proxy.frame(in: .scrollView).maxY
+                                return edge >= 0 && edge <= viewport.size.height + 1
+                            } action: { endVisible = $0 }
+                            .task(id: canRead && endVisible && phase == .active ? rows.last?.id : nil) {
+                                if canRead, endVisible, phase == .active, let last = rows.last {
+                                    await onRead(last)
+                                }
+                            }
                     }
-                    Color.clear.frame(height: 1).id("latest")
-                        .onAppear { following = true }.onDisappear { following = false }
+                    .padding(.horizontal, 16).padding(.bottom, 8)
+                    // Keeping even a short history as tall as the visible area
+                    // avoids an invalid bottom offset as the keyboard changes size.
+                    .frame(maxWidth: .infinity, minHeight: viewport.size.height, alignment: .bottomLeading)
                 }
-                .padding(.horizontal, 16).padding(.bottom, 8)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            .defaultScrollAnchor(.bottom)
-            .onChange(of: rows.last?.id) {
-                if following { proxy.scrollTo("latest", anchor: .bottom) }
+                .defaultScrollAnchor(.bottom)
+                .onChange(of: rows.last?.id) {
+                    if following { proxy.scrollTo("latest", anchor: .bottom) }
+                }
             }
         }.frame(maxHeight: .infinity)
     }

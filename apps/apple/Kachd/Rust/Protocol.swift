@@ -641,10 +641,12 @@ enum Command: Encodable {
     case leaveGroupDm(groupId: String)
     case listDmMessages(conversationId: String, cursor: String?)
     case sendDmMessage(conversationId: String, content: String, replyToId: String?)
-    case markConversationRead(conversationId: String)
+    case markConversationRead(conversationId: String, lastReadMessageId: String?)
     case mlsStatus
     case mlsEnrollDevice(deviceName: String, platform: String)
     case mlsSyncInbox
+    case mlsDeviceCode
+    case mlsApproveDevice(conversationId: String, deviceCode: String)
     case listVaultFiles
     case shareVaultFile(fileId: String, channelId: String, caption: String?)
     case listVaultPurchases
@@ -830,9 +832,10 @@ enum Command: Encodable {
             try wire.encode(conversationId, forKey: WireKey("conversation_id"))
             try wire.encode(content, forKey: WireKey("content"))
             try wire.encodeIfPresent(replyToId, forKey: WireKey("reply_to_id"))
-        case let .markConversationRead(conversationId):
+        case let .markConversationRead(conversationId, lastReadMessageId):
             try wire.encode("mark_conversation_read", forKey: WireKey("op"))
             try wire.encode(conversationId, forKey: WireKey("conversation_id"))
+            try wire.encodeIfPresent(lastReadMessageId, forKey: WireKey("last_read_message_id"))
         case .mlsStatus:
             try wire.encode("mls_status", forKey: WireKey("op"))
         case let .mlsEnrollDevice(deviceName, platform):
@@ -841,6 +844,12 @@ enum Command: Encodable {
             try wire.encode(platform, forKey: WireKey("platform"))
         case .mlsSyncInbox:
             try wire.encode("mls_sync_inbox", forKey: WireKey("op"))
+        case .mlsDeviceCode:
+            try wire.encode("mls_device_code", forKey: WireKey("op"))
+        case let .mlsApproveDevice(conversationId, deviceCode):
+            try wire.encode("mls_approve_device", forKey: WireKey("op"))
+            try wire.encode(conversationId, forKey: WireKey("conversation_id"))
+            try wire.encode(deviceCode, forKey: WireKey("device_code"))
         case .listVaultFiles:
             try wire.encode("list_vault_files", forKey: WireKey("op"))
         case let .shareVaultFile(fileId, channelId, caption):

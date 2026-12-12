@@ -1,10 +1,10 @@
 package com.kachd.app.ui
 
 import android.Manifest
-import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import com.kachd.app.Push
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -16,7 +16,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -33,15 +32,22 @@ private fun kindIcon(kind: String): ImageVector = when {
     else -> Icons.Rounded.Notifications
 }
 
+internal suspend fun KachdEngine.alertRoute(item: NotificationItem, me: String?): Route? {
+    item.conversationId?.let { id ->
+        return call(Command.ListConversations).rows<DmConversationSummary>("conversations")
+            .firstOrNull { it.id == id }?.let { Route.Dm(it, it.title(me)) }
+    }
+    val community = item.communityId ?: return null
+    val channel = item.channelId ?: return null
+    val row = call(Command.ListChannels(community)).rows<ChannelInfo>("channels").firstOrNull { it.id == channel } ?: return null
+    val name = call(Command.ListCommunities).rows<CommunitySummary>("communities")
+        .firstOrNull { it.id == community }?.name.orEmpty()
+    return Route.Channel(channel, community, row.name, name, row.topic)
+}
+
 @Composable fun NotificationsScreen(open: (Route) -> Unit) {
     val engine = LocalEngine.current
     val me = LocalState.current.account?.user?.id
-    val context = LocalContext.current
-    val prefs = remember { context.getSharedPreferences("notification-prompt", 0) }
-    var show by remember { mutableStateOf(Build.VERSION.SDK_INT >= 33 && !prefs.getBoolean("dismissed", false) &&
-        context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) }
-    fun dismiss() { prefs.edit().putBoolean("dismissed", true).apply(); show = false }
-    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { dismiss() }
     var filter by remember { mutableStateOf("All") }
     var friends by remember { mutableStateOf(false) }
     val rows = rememberLoad(filter) {
@@ -53,15 +59,15 @@ private fun kindIcon(kind: String): ImageVector = when {
     LazyListPage {
         item("header") {
             Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (show && Build.VERSION.SDK_INT >= 33) MonolithCard(contentPadding = PaddingValues(16.dp)) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        IconTile(Icons.Rounded.NotificationsActive)
-                        Text("Turn On Notifications", Modifier.weight(1f), style = KachdType.SectionTitle)
+                val current = LocalState.current
+                if (current.account?.capabilities?.nativePush == false && Push.allowsTest(current.origin, false)) {
+                    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+                        if (it) engine.testLocalAlert()
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        KachdPrimaryButton("Turn On", { permission.launch(Manifest.permission.POST_NOTIFICATIONS) }, Modifier.weight(1f), compact = true)
-                        KachdSecondaryButton("Not Now", { dismiss() }, Modifier.weight(1f), compact = true)
-                    }
+                    KachdButton("Schedule local test alert", {
+                        if (Build.VERSION.SDK_INT >= 33 && !Push.permitted()) permission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        else engine.testLocalAlert()
+                    }, style = KachdButtonStyle.Secondary)
                 }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     KachdSegmentedControl(listOf("All", "Mentions", "Unread"), filter, { filter = it }, Modifier.weight(1f))
@@ -79,18 +85,8 @@ private fun kindIcon(kind: String): ImageVector = when {
                 onClick = {
                     engine.action {
                         if (!item.read) engine.mutate(Command.MarkNotificationRead(item.id))
-                        val id = item.conversationId
-                        val community = item.communityId
-                        val channel = item.channelId
-                        if (id != null) {
-                            engine.call(Command.ListConversations).rows<DmConversationSummary>("conversations")
-                                .firstOrNull { it.id == id }?.let { open(Route.Dm(it, it.title(me))) }
-                        } else if (community != null && channel != null) {
-                            val row = engine.call(Command.ListChannels(community)).rows<ChannelInfo>("channels").firstOrNull { it.id == channel }
-                            val name = engine.call(Command.ListCommunities).rows<CommunitySummary>("communities")
-                                .firstOrNull { it.id == community }?.name.orEmpty()
-                            if (row != null) open(Route.Channel(channel, community, row.name, name, row.topic))
-                        } else if (item.kind == "friend_request") friends = true
+                        val route = engine.alertRoute(item, me)
+                        if (route != null) open(route) else if (item.kind == "friend_request") friends = true
                     }
                 },
                 leading = { IconTile(kindIcon(item.kind), if (item.read) InkMuted else InkSecondary) },

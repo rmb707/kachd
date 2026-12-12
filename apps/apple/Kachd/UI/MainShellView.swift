@@ -97,6 +97,8 @@ struct CommunityLink<Content: View>: View {
 }
 
 struct MainShellView: View {
+    @Environment(\.scenePhase) private var phase
+    @ObservedObject private var push = NativePush.shared
     @EnvironmentObject private var engine: KachdEngine
     @State private var tab: Destination = .home
     @State private var call = false
@@ -133,6 +135,39 @@ struct MainShellView: View {
     @State private var alertsFilter: AlertsFilter = .all
     #endif
 
+    private func follow(_ event: NativePush.Tap) async {
+        defer { if push.tap == event { push.tap = nil } }
+        guard push.accepts(event, for: engine) else { return }
+        let id = event.notification.uuidString.lowercased()
+        var route: WorkspaceThread?
+        if let item: NotificationItem = try? await engine.rest("/api/v1/notifications/\(id)").decode(),
+           UUID(uuidString: item.id) == event.notification, push.accepts(event, for: engine) {
+            route = try? await engine.alertRoute(item)
+            if !item.read && push.accepts(event, for: engine) && !Task.isCancelled {
+                try? await engine.mutate(.markNotificationRead(notificationId: item.id))
+            }
+        }
+        guard !Task.isCancelled, push.tap == event, push.accepts(event, for: engine) else { return }
+        #if os(iOS)
+        mobileSettings = false
+        if let route {
+            switch route {
+            case .dm: tab = .messages
+            case .channel: tab = .communities
+            }
+            splitThreads[tab] = route
+            splitAutoSelected.insert(tab)
+            mobilePaths[tab] = [.thread(route)]
+        } else {
+            tab = .notifications
+            mobilePaths[tab] = []
+        }
+        #else
+        if let route { open(route) }
+        else { settings = false; thread = nil; tab = .notifications; alertsFilter = .all }
+        #endif
+    }
+
     var body: some View {
         #if os(macOS)
         let shell = desktop
@@ -140,6 +175,8 @@ struct MainShellView: View {
         let shell = mobile
         #endif
         shell
+            .task(id: phase) { if phase == .active { await push.sync(engine) } }
+            .task(id: push.tap) { if let event = push.tap { await follow(event) } }
             .tint(KachdTheme.primary)
             .kachdFeedback(.medium, trigger: callFeedback)
             .kachdFeedback(.medium, trigger: engine.voiceFeedback)

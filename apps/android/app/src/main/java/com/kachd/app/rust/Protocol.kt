@@ -950,6 +950,7 @@ sealed class Command {
     @SerialName("mark_conversation_read")
     data class MarkConversationRead(
         @SerialName("conversation_id") val conversationId: String,
+        @SerialName("last_read_message_id") val lastReadMessageId: String? = null,
     ) : Command()
 
     @Serializable
@@ -966,6 +967,17 @@ sealed class Command {
     @Serializable
     @SerialName("mls_sync_inbox")
     data object MlsSyncInbox : Command()
+
+    @Serializable
+    @SerialName("mls_device_code")
+    data object MlsDeviceCode : Command()
+
+    @Serializable
+    @SerialName("mls_approve_device")
+    data class MlsApproveDevice(
+        @SerialName("conversation_id") val conversationId: String,
+        @SerialName("device_code") val deviceCode: String,
+    ) : Command()
 
     @Serializable
     @SerialName("list_vault_files")

@@ -38,6 +38,7 @@
     <key>NSCameraUsageDescription</key><string>Use your camera when you enable video in a Kachd call.</string>
     <key>ITSAppUsesNonExemptEncryption</key><false/>
     <key>LSApplicationCategoryType</key><string>public.app-category.social-networking</string>
+    <key>KACHD_APNS_ENVIRONMENT</key><string>$(KACHD_APNS_ENVIRONMENT)</string>
     <key>KACHD_DEFAULT_SERVER_URL</key><string>$(KACHD_DEFAULT_SERVER_URL)</string>
     <key>NSPrincipalClass</key><string>$(KACHD_PRINCIPAL_CLASS)</string>
 </dict></plist>

@@ -768,6 +768,14 @@ impl Backend {
 
     // ── Voice & calls ──────────────────────────────────────────────────────
 
+    pub async fn room_token(&self, req: &LiveKitTokenRequest) -> Result<LiveKitTokenResponse, ApiError> {
+        self.post("/api/v1/livekit/token", req).await
+    }
+
+    pub async fn dm_calls(&self) -> Result<Vec<DmCallInfo>, ApiError> {
+        self.list("/api/v1/dm-calls", &[]).await
+    }
+
     pub async fn voice_participants(&self, channel: Uuid) -> Result<Vec<VoiceParticipant>, ApiError> {
         self.list(&format!("/api/v1/voice/{channel}/participants"), &[]).await
     }

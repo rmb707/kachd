@@ -1,5 +1,7 @@
 import SwiftUI
-import UserNotifications
+#if os(iOS)
+import UIKit
+#endif
 
 enum AlertsFilter: String, CaseIterable, Identifiable {
     case all = "All"
@@ -12,7 +14,7 @@ struct NotificationsView: View {
     @EnvironmentObject private var engine: KachdEngine
     @Environment(\.openThread) private var openThread
     @AppStorage("notificationPromptDismissed") private var dismissed = false
-    @State private var undecided = false
+    @ObservedObject private var push = NativePush.shared
     var selection: Binding<AlertsFilter>? = nil
     @State private var localFilter: AlertsFilter = .all
     @State private var selected: WorkspaceThread?
@@ -21,14 +23,19 @@ struct NotificationsView: View {
     var body: some View {
         let filter = selection ?? $localFilter
         return Page(title: "Alerts", spacing: 0, inset: 0) {
-            if undecided && !dismissed {
+            #if DEBUG && os(iOS) && targetEnvironment(simulator) && KACHD_LOCAL_ALERT_QA
+            if push.allowsLocalTest(engine) {
+                Button("Schedule local test alert") { engine.perform { try await push.scheduleLocalTest(engine) } }
+                    .buttonStyle(KachdButtonStyle(.secondary)).disabled(push.busy)
+            }
+            #endif
+            if push.available && !push.enabled && !dismissed {
                 VStack(alignment: .leading, spacing: 8) {
                     Label("Turn On Notifications", systemImage: "bell").font(KachdTheme.title)
+                    Text(push.detail).foregroundStyle(KachdTheme.inkSecondary)
                     HStack {
-                        Button("Turn On") { engine.perform {
-                            _ = try await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .badge, .sound])
-                            dismissed = true
-                        } }.buttonStyle(KachdButtonStyle(.primary))
+                        Button("Turn On") { Task { await push.sync(engine, choice: true) } }
+                            .buttonStyle(KachdButtonStyle(.primary)).disabled(push.busy)
                         Button("Not Now") { dismissed = true }.buttonStyle(KachdButtonStyle(.secondary))
                     }
                 }.card().padding(16)
@@ -50,7 +57,6 @@ struct NotificationsView: View {
             AlertsFeed(filter: filter, open: open).id(filter.wrappedValue)
 
         }
-        .task { undecided = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus == .notDetermined }
         .navigationDestination(item: $selected) { $0.view }
         .sheet(isPresented: $friends) { FriendsView(initialTab: "Requests") }
     }
@@ -58,16 +64,8 @@ struct NotificationsView: View {
     private func open(_ item: NotificationItem) {
         engine.perform {
             if !item.read { try await engine.mutate(.markNotificationRead(notificationId: item.id)) }
-            if let id = item.conversationId {
-                let rows: [DmConversationSummary] = try await engine.call(.listConversations).rows("conversations")
-                if let row = rows.first(where: { $0.id == id }) { show(.dm(row)) }
-            } else if let community = item.communityId, let channel = item.channelId {
-                let channels: [ChannelInfo] = try await engine.call(.listChannels(communityId: community)).rows("channels")
-                let communities: [CommunitySummary] = try await engine.call(.listCommunities).rows("communities")
-                if let row = channels.first(where: { $0.id == channel }) {
-                    show(.channel(channel, community, row.name, communities.first { $0.id == community }?.name ?? ""))
-                }
-            } else if item.kind == "friend_request" { friends = true }
+            if let route = try await engine.alertRoute(item) { show(route) }
+            else if item.kind == "friend_request" { friends = true }
         }
     }
 
@@ -141,4 +139,43 @@ private struct AlertsFeed: View {
 private struct AlertPage {
     let items: [NotificationItem]
     let nextCursor: String?
+}
+
+
+extension KachdEngine {
+    func alertRoute(_ item: NotificationItem) async throws -> WorkspaceThread? {
+        if let id = item.conversationId {
+            let rows: [DmConversationSummary] = try await call(.listConversations).rows("conversations")
+            return rows.first(where: { $0.id == id }).map(WorkspaceThread.dm)
+        }
+        if let community = item.communityId, let channel = item.channelId {
+            let channels: [ChannelInfo] = try await call(.listChannels(communityId: community)).rows("channels")
+            let communities: [CommunitySummary] = try await call(.listCommunities).rows("communities")
+            guard let row = channels.first(where: { $0.id == channel }),
+                  let group = communities.first(where: { $0.id == community }) else { return nil }
+            return .channel(channel, community, row.name, group.name)
+        }
+        return nil
+    }
+}
+
+struct PushPreferences: View {
+    @EnvironmentObject private var engine: KachdEngine
+    @ObservedObject private var push = NativePush.shared
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Toggle("Push notifications", isOn: Binding(get: { push.enabled }, set: { enable in
+                Task { await push.sync(engine, choice: enable) }
+            })).disabled(push.busy || (!push.available && !push.enabled))
+            Text(push.detail).foregroundStyle(KachdTheme.inkSecondary).fixedSize(horizontal: false, vertical: true)
+            if push.retry {
+                Button("Try Again") { Task { await push.sync(engine) } }.disabled(push.busy)
+            }
+            #if os(iOS)
+            if push.blocked, let url = URL(string: UIApplication.openNotificationSettingsURLString) {
+                Link("Open Notification Settings", destination: url)
+            }
+            #endif
+        }
+    }
 }

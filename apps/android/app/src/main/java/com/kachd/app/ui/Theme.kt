@@ -33,6 +33,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
+import androidx.compose.ui.window.SecureFlagPolicy
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
@@ -786,10 +787,12 @@ private val avatarTones = listOf(Surface3, Surface4)
 /** Native bottom sheet on surface-2 with a 16dp top radius and custom obsidian drag handle. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable fun Sheet(
-    title: String, close: () -> Unit, detents: Boolean = false, content: @Composable ColumnScope.() -> Unit,
+    title: String, close: () -> Unit, detents: Boolean = false, secure: Boolean = false,
+    content: @Composable ColumnScope.() -> Unit,
 ) {
     ModalBottomSheet(
         onDismissRequest = close,
+        properties = ModalBottomSheetProperties(securePolicy = if (secure) SecureFlagPolicy.SecureOn else SecureFlagPolicy.Inherit),
         // Short sheets (actions, invites, votes) rest at a partial detent; forms open full height.
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = !detents),
         // One bottom inset source (navigation bar ∪ IME) so content never clips behind the gesture pill.

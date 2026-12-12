@@ -4,6 +4,7 @@ use std::{
     sync::{Arc, OnceLock},
 };
 
+use base64::{engine::general_purpose::STANDARD, Engine as _};
 use kachd_client::{mls::zeroize_json, ClientError, KachdEngine};
 use kachd_protocol::{envelope::ApiEnvelope, ffi::FfiCommand, realtime::WsClientFrame};
 use parking_lot::Mutex;
@@ -13,6 +14,10 @@ use tokio::runtime::Runtime;
 use zeroize::{Zeroize, Zeroizing};
 
 pub(crate) const MAX_INPUT: usize = 16 * 1024 * 1024;
+// Base64 and the envelope must fit under MAX_INPUT, even on a round trip.
+const MOBILE_HISTORY_LIMIT: usize = 8 * 1024 * 1024;
+const HISTORY_TOO_LARGE: ClientError =
+    ClientError::Input("Use Kachd desktop for history files over 8 MiB.");
 static RUNTIME: OnceLock<Runtime> = OnceLock::new();
 static ENGINE: Mutex<Option<Arc<KachdEngine>>> = Mutex::new(None);
 
@@ -30,6 +35,16 @@ enum PlatformCommand {
     /// Upgrades a `pending-setup` conversation to OpenMLS (or joins its group).
     MlsCreateGroup {
         conversation_id: String,
+    },
+    // These local-only commands do not accept filesystem paths or URLs, and
+    // are deliberately not part of the Debug/Clone shared command enum.
+    MlsExportHistory {
+        conversation_id: String,
+    },
+    MlsImportHistory {
+        conversation_id: String,
+        file_b64: String,
+        words: String,
     },
     SendRealtime {
         frame: WsClientFrame,
@@ -71,6 +86,8 @@ fn dispatch(input: &[u8]) -> Zeroizing<Vec<u8>> {
         operation.op,
         "mls_refresh_status"
             | "mls_create_group"
+            | "mls_export_history"
+            | "mls_import_history"
             | "send_realtime"
             | "save_draft"
             | "get_draft"
@@ -134,6 +151,37 @@ async fn execute_platform(
         }
         PlatformCommand::MlsCreateGroup { conversation_id } => {
             return engine.create_mls_group(parse_uuid(&conversation_id)?).await;
+        }
+        PlatformCommand::MlsExportHistory { conversation_id } => {
+            let export = engine.export_history(parse_uuid(&conversation_id)?).await?;
+            if export.file.len() > MOBILE_HISTORY_LIMIT {
+                return Err(HISTORY_TOO_LARGE);
+            }
+            return Ok(serde_json::json!({
+                "fileB64": STANDARD.encode(export.file), "words": export.words.as_str(), "count": export.count
+            }));
+        }
+        PlatformCommand::MlsImportHistory {
+            conversation_id,
+            file_b64,
+            words,
+        } => {
+            let words = Zeroizing::new(words);
+            if file_b64.len() > MOBILE_HISTORY_LIMIT.div_ceil(3) * 4 {
+                return Err(HISTORY_TOO_LARGE);
+            }
+            let file = STANDARD
+                .decode(file_b64)
+                .map_err(|_| ClientError::Input("Invalid history file."))?;
+            if file.len() > MOBILE_HISTORY_LIMIT {
+                return Err(HISTORY_TOO_LARGE);
+            }
+            let restored = engine
+                .import_history(parse_uuid(&conversation_id)?, &file, &words)
+                .await?;
+            return Ok(
+                serde_json::json!({"inserted": restored.inserted, "skipped": restored.skipped}),
+            );
         }
         PlatformCommand::SendRealtime { frame } => {
             engine.send_realtime(frame).await?;

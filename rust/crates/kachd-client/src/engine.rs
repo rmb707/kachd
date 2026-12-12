@@ -187,6 +187,28 @@ impl KachdEngine {
         Ok(json!({"ready": matches!(readiness, GroupReadiness::Ready(_)), "conversation": refreshed}))
     }
 
+    /// Transfer readable text, never the MLS engine, account session or signing keys.
+    pub async fn export_history(&self, id: Uuid) -> Result<crate::mls::HistoryExport> {
+        let state = self.state.lock().await;
+        let instance = state.instance()?;
+        let session = instance.session()?;
+        let conversation = instance.conversation(id, false).await?;
+        session.mls.export_history(&session.api, &conversation).await
+    }
+
+    pub async fn import_history(
+        &self,
+        id: Uuid,
+        file: &[u8],
+        words: &str,
+    ) -> Result<crate::mls::HistoryImport> {
+        let state = self.state.lock().await;
+        let instance = state.instance()?;
+        let session = instance.session()?;
+        let conversation = instance.conversation(id, false).await?;
+        session.mls.import_history(&session.api, &conversation, file, words).await
+    }
+
     pub async fn send_realtime(&self, frame: WsClientFrame) -> Result<()> {
         let state = self.state.lock().await;
         state
@@ -641,13 +663,22 @@ impl Instance {
                 cursor,
             } => {
                 let conversation = self.conversation(conversation_id, true).await?;
-                if session.mls.is_enrolled() && conversation.encryption_mode == "openmls-v1" {
-                    if let Err(error) = session.mls.sync_conversation(api, &conversation).await {
-                        if !error.is_offline() {
+                // Carry the result of this exact sync to the composer. Readable
+                // transferred text does not imply that this device can send.
+                let membership = if conversation.encryption_mode != "openmls-v1" {
+                    None
+                } else if !session.mls.is_enrolled() {
+                    Some(json!("unenrolled"))
+                } else {
+                    Some(match session.mls.sync_conversation(api, &conversation).await {
+                        Ok(sync) => sync["state"].clone(),
+                        Err(error) if error.is_offline() => json!("offline"),
+                        Err(error) => {
                             tracing::warn!(code = error.code(), "MLS sync before listing failed");
+                            json!("error")
                         }
-                    }
-                }
+                    })
+                };
                 let query = CursorQuery {
                     cursor: cursor.as_deref(),
                     limit: None,
@@ -666,7 +697,14 @@ impl Instance {
                     session.mls.reveal(item)?;
                 }
                 self.subscribe(Vec::new(), vec![conversation_id], Vec::new());
-                value(page)
+                let mut data = value(page)?;
+                if let Some(state) = membership {
+                    if data.is_array() {
+                        data = json!({"items": data});
+                    }
+                    data["mlsState"] = state;
+                }
+                Ok(data)
             }
             SendDmMessage {
                 conversation_id,
@@ -706,14 +744,12 @@ impl Instance {
                 })
                 .await
             }
-            MarkConversationRead { conversation_id } => {
+            MarkConversationRead {
+                conversation_id,
+                last_read_message_id,
+            } => {
                 let result = api
-                    .mark_conversation_read(
-                        conversation_id,
-                        &MarkReadRequest {
-                            last_read_message_id: None,
-                        },
-                    )
+                    .mark_conversation_read(conversation_id, &MarkReadRequest { last_read_message_id })
                     .await?;
                 self.store
                     .put_read_cursor(account, conversation_id, &Utc::now())?;
@@ -723,6 +759,23 @@ impl Instance {
                 device_name,
                 platform,
             } => session.mls.enroll(api, device_name, platform).await,
+            MlsDeviceCode => {
+                let fingerprint = session.mls.device_fingerprint()?;
+                Ok(json!(format!("KD1:{}:{fingerprint}", session.mls.device_id())))
+            }
+            MlsApproveDevice { conversation_id, device_code } => {
+                let invalid = || ClientError::Input("Use the full code from your other enrolled device");
+                let (device, fingerprint) = device_code.trim().strip_prefix("KD1:")
+                    .and_then(|code| code.split_once(':')).ok_or_else(invalid)?;
+                let target = Uuid::parse_str(device).map_err(|_| invalid())?;
+                if device != target.to_string() || fingerprint.len() != 64
+                    || !fingerprint.bytes().all(|b| b.is_ascii_hexdigit()) {
+                    return Err(invalid());
+                }
+                let conversation = self.conversation(conversation_id, false).await?;
+                session.mls.admit_device(api, &conversation, target, fingerprint).await?;
+                Ok(json!({"approved":true}))
+            }
             MlsSyncInbox => {
                 if !session.mls.is_enrolled() {
                     return Ok(json!([]));

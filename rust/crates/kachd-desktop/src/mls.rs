@@ -15,7 +15,7 @@
 //!   unified `/api/secure/v1/*` contract served by `kachd-server`.
 
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     path::{Path, PathBuf},
     sync::RwLock,
 };
@@ -93,6 +93,7 @@ struct Snapshot {
     account: Option<Uuid>,
     /// Decrypted text by message id; the only plaintext kept in memory.
     bodies: HashMap<Uuid, String>,
+    not_member: HashSet<Uuid>,
 }
 
 pub struct ClientMlsCrypto {
@@ -194,6 +195,7 @@ impl ClientMlsCrypto {
         if let Ok(mut s) = self.snap.write() {
             s.account = Some(boot.user.id);
             s.bodies.clear();
+            s.not_member.clear();
             s.status = None;
         }
         self.read_status().await
@@ -297,14 +299,56 @@ impl ClientMlsCrypto {
         Ok(out)
     }
 
-    /// Pulls pending Welcomes and encrypted logs, then returns every message of
-    /// `conversations` that this device can decrypt (history included).
+    pub(crate) async fn device_code(&self) -> Result<String, MlsError> {
+        let response = unwrap_envelope(self.engine.execute_command(FfiCommand::MlsDeviceCode).await)?;
+        response.as_str().map(str::to_owned).ok_or_else(|| MlsError("Couldn’t read this device’s code.".into()))
+    }
+
+    pub(crate) async fn approve_device(&self, conversation_id: Uuid, device_code: String) -> Result<(), MlsError> {
+        unwrap_envelope(self.engine.execute_command(FfiCommand::MlsApproveDevice { conversation_id, device_code }).await)?;
+        Ok(())
+    }
+
+    pub(crate) async fn export_history(&self, id: Uuid) -> Result<kachd_client::mls::HistoryExport, MlsError> {
+        Ok(self.engine.export_history(id).await?)
+    }
+
+    pub(crate) async fn import_history(&self, id: Uuid, file: &[u8], words: &str) -> Result<kachd_client::mls::HistoryImport, MlsError> {
+        Ok(self.engine.import_history(id, file, words).await?)
+    }
+
+    pub(crate) async fn older_private(&self, conversation_id: Uuid, before: Uuid) -> Result<(Vec<DmMessageItem>, bool), MlsError> {
+        let page = self.engine.execute_command(FfiCommand::ListDmMessages {
+            conversation_id, cursor: Some(before.to_string()),
+        }).await;
+        let data = unwrap_envelope(page)?;
+        let more = data["has_more"].as_bool().unwrap_or(false);
+        let rows = decode_dm_rows(data)?;
+        if rows.iter().any(|row| row.conversation_id != conversation_id || row.id == before) {
+            return Err(MlsError("The server returned an inconsistent history page.".into()));
+        }
+        self.remember_items(&rows);
+        Ok((rows, more))
+    }
+
+    /// Pull pending Welcomes and return the latest page of each conversation.
+    /// Older rows are opened with the same engine on demand, not on every poll.
     pub async fn sync(&self, conversations: &[DmConversationSummary]) -> Result<Vec<DmMessageItem>, MlsError> {
         if !self.is_ready() {
             return Ok(vec![]);
         }
         let env = self.engine.execute_command(FfiCommand::MlsSyncInbox).await;
-        let _ = unwrap_envelope(env)?;
+        let results = unwrap_envelope(env)?;
+        if let Ok(mut snap) = self.snap.write() {
+            for result in results.as_array().into_iter().flatten() {
+                let Some(id) = result["conversationId"].as_str().and_then(|v| v.parse::<Uuid>().ok()) else { continue };
+                match result["state"].as_str() {
+                    Some("not_member") => { snap.not_member.insert(id); }
+                    Some("ready") => { snap.not_member.remove(&id); }
+                    _ => {} // A failed sync is not proof of membership.
+                }
+            }
+        }
         let mut out = Vec::new();
         for conv in conversations.iter().filter(|c| c.encryption_mode == MODE_MLS) {
             let env = self.engine.execute_command(FfiCommand::ListDmMessages { conversation_id: conv.id, cursor: None }).await;
@@ -341,6 +385,10 @@ impl DmCrypto for ClientMlsCrypto {
 
     fn can_send_private(&self) -> bool {
         self.is_ready()
+    }
+
+    fn missing_membership(&self, conversation: Uuid) -> bool {
+        self.snap.read().map_or(true, |s| s.not_member.contains(&conversation))
     }
 
     fn open(&self, message: &DmMessageItem) -> Option<String> {

@@ -1,6 +1,13 @@
 package com.kachd.app.ui
 
 import android.app.TimePickerDialog
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import com.kachd.app.Push
 import android.content.ClipData
 import android.os.Build
 import android.text.format.DateFormat
@@ -115,7 +122,11 @@ private val Presence = listOf("Online" to "online", "Idle" to "idle", "Do Not Di
             }
         }
 
-        SettingsGroup("Notifications") { NotificationPreferences() }
+        SettingsGroup("Notifications") {
+            PushPreferences()
+            GroupDivider()
+            NotificationPreferences()
+        }
 
         SettingsGroup("Server") {
             GroupRow(account.instanceName, Icons.Rounded.Dns, if (state.realtimeConnected) host else "$host · Connecting…", mono = true) {
@@ -218,6 +229,28 @@ private val Presence = listOf("Online" to "online", "Idle" to "idle", "Do Not Di
             }
         }
     }
+}
+
+@Composable private fun PushPreferences() {
+    val engine = LocalEngine.current
+    val context = LocalContext.current
+    val status by Push.status.collectAsState()
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        engine.syncPush(true)
+    }
+    ToggleRow("Push notifications", status.enabled, status.detail, enabled = status.available) { enable ->
+        if (enable && Build.VERSION.SDK_INT >= 33 &&
+            context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            permission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else engine.syncPush(enable)
+    }
+    if (status.enabled && !Push.permitted()) {
+        TextButton(onClick = {
+            context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName))
+        }) { Text("Android notification settings") }
+    }
+    if (status.retry) TextButton(onClick = { engine.syncPush() }) { Text("Retry") }
 }
 
 /** Notification preferences save optimistically on every change (no Save button), reverting on failure. */

@@ -338,20 +338,18 @@ async fn failed_read_keeps_its_retry_action() {
 }
 
 #[tokio::test]
-async fn incoming_calls_accept_and_reject_through_the_call_endpoints() {
+async fn decline_never_accepts_and_the_two_call_routes_are_distinct() {
     let call = json!({"id":Uuid::new_v4(),"conversationId":Uuid::new_v4(),"initiatedBy":Uuid::new_v4(),"status":"active","video":false,"roomName":"call","participantIds":[],"startedAt":"2026-12-08T12:00:00Z","endedAt":null});
     let response = call.clone();
     let (origin, log) = serve(Arc::new(move |_| (200, json!({"data":response}).to_string()))).await;
     let be = Backend::new(&origin, Some("token".into())).unwrap();
     let id = Uuid::parse_str(call["id"].as_str().unwrap()).unwrap();
-    let mut ringing: kachd_protocol::voice::DmCallInfo = serde_json::from_value(call).unwrap();
-    ringing.status = "ringing".into();
-    let accepted = actions::run(be.clone(), Action::AnswerCall { call: ringing.clone(), title:"Bo".into(), accept:true }).await;
-    assert!(accepted.iter().any(|msg| matches!(msg, Msg::CallStarted { call, .. } if call.status == "active")));
-    let rejected = actions::run(be, Action::AnswerCall { call:ringing, title:"Bo".into(), accept:false }).await;
-    assert!(rejected.iter().any(|msg| matches!(msg, Msg::CallEnded)));
+    let rejected = actions::run(be.clone(), Action::DeclineCall(id)).await;
+    assert!(rejected.iter().any(|msg| matches!(msg, Msg::CallEnded(call_id) if *call_id == id)));
+    assert_eq!(log.lock().unwrap().len(), 1, "declining must never also answer");
+    assert_eq!(be.accept_dm_call(id).await.unwrap().status, "active");
     let seen = log.lock().unwrap();
-    assert_eq!(seen[0].path, format!("/api/v1/dm-calls/{id}/accept"));
-    assert_eq!(seen[1].path, format!("/api/v1/dm-calls/{id}/reject"));
+    assert_eq!(seen[0].path, format!("/api/v1/dm-calls/{id}/reject"));
+    assert_eq!(seen[1].path, format!("/api/v1/dm-calls/{id}/accept"));
     assert!(seen.iter().all(|r| r.method == "POST"));
 }

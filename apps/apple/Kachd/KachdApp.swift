@@ -5,6 +5,11 @@ import UIKit
 
 @main
 struct KachdApp: App {
+    #if os(iOS)
+    @UIApplicationDelegateAdaptor(PushDelegate.self) private var delegate
+    #else
+    @NSApplicationDelegateAdaptor(PushDelegate.self) private var delegate
+    #endif
     @StateObject private var engine = KachdEngine()
     @State private var ready = false
 
@@ -38,6 +43,18 @@ struct KachdApp: App {
                     .accessibilityElement(children: .ignore).accessibilityLabel("Restoring session")
                 } else if engine.bootstrap != nil {
                     MainShellView()
+                } else if engine.restorePending {
+                    VStack(spacing: 16) {
+                        KachdMark(size: 44)
+                        Text("Couldn’t restore your session").font(KachdTheme.title)
+                        Text("Your sign-in is saved. Check the connection to \(engine.origin) and try again.")
+                            .foregroundStyle(KachdTheme.inkSecondary).multilineTextAlignment(.center)
+                        Button(engine.restoring ? "Connecting…" : "Try Again") { Task { await engine.start() } }
+                            .buttonStyle(KachdButtonStyle(.primary))
+                        Button("Forget sign-in on this device") {
+                            engine.perform { try engine.forgetSavedLogin() }
+                        }.buttonStyle(KachdButtonStyle(.ghost))
+                    }.disabled(engine.restoring).card(padding: 24).frame(maxWidth: 400).padding(20)
                 } else {
                     SignInView()
                 }

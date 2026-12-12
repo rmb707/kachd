@@ -128,26 +128,10 @@ pub struct Session {
 }
 
 #[derive(Debug, Clone)]
-pub enum CallKind {
-    Voice { channel_id: Uuid, channel_name: String },
-    Dm { call: DmCallInfo, title: String },
-}
-
-#[derive(Debug, Clone)]
-pub struct ActiveCall {
-    pub kind: CallKind,
+pub struct IncomingCall {
+    pub call: DmCallInfo,
+    pub title: String,
     pub started: Instant,
-}
-
-impl ActiveCall {
-    pub fn title(&self) -> String {
-        match &self.kind {
-            CallKind::Voice { channel_name, .. } => format!("Voice: {channel_name}"),
-            CallKind::Dm { title, call } => {
-                format!("{} with {title}", if call.video { "Video call" } else { "Call" })
-            }
-        }
-    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -225,10 +209,6 @@ pub enum Msg {
         section: String,
         res: Res<Vec<serde_json::Value>>,
     },
-    VoiceFlags {
-        muted: bool,
-        deafened: bool,
-    },
     Descriptor(Res<InstanceDescriptor>),
     /// Fresh sign-in / registration / OIDC claim.
     AuthSession(Res<AuthSessionResponse>),
@@ -283,15 +263,7 @@ pub enum Msg {
         channel: Uuid,
         participants: Vec<VoiceParticipant>,
     },
-    CallStarted {
-        call: DmCallInfo,
-        title: String,
-    },
-    VoiceJoined {
-        channel_id: Uuid,
-        channel_name: String,
-    },
-    CallEnded,
+    CallEnded(Uuid),
 
     Conversations(Res<Vec<DmConversationSummary>>),
     DmMessages {
@@ -324,6 +296,7 @@ pub enum Msg {
     MlsStatusChanged,
     /// Messages this device decrypted from the OpenMLS log.
     MlsMessages(Vec<DmMessageItem>),
+    OlderPrivate { conversation: Uuid, before: Uuid, res: Res<(Vec<DmMessageItem>, bool)> },
     /// A local file was chosen for upload.
     FilesPicked {
         target: PickTarget,
@@ -375,6 +348,7 @@ pub struct AppState {
     pub dm_messages: HashMap<Uuid, Load<Vec<DmMessageItem>>>,
     /// Plaintext this device decrypted from `openmls-v1` conversations (never from the server).
     pub mls_messages: HashMap<Uuid, Vec<DmMessageItem>>,
+    pub private_pages: HashMap<Uuid, Load<bool>>,
     pub mls_setup: MlsSetup,
     pub friends: Load<Vec<FriendUser>>,
     pub friend_requests: Load<Vec<FriendRequestItem>>,
@@ -384,8 +358,7 @@ pub struct AppState {
     pub trusted_devices: Load<kachd_protocol::secure::DeviceListView>,
     pub admin: HashMap<(Uuid, String), Load<Vec<serde_json::Value>>>,
     pub webhook_created: Option<(Uuid, String)>,
-    pub voice_muted: bool,
-    pub voice_deafened: bool,
+    pub media_busy: bool,
     pub vault_files: Load<Vec<VaultFileItem>>,
     pub purchases: Load<Vec<VaultPurchaseRecord>>,
     pub sales: Load<Vec<VaultSaleRecord>>,
@@ -396,7 +369,7 @@ pub struct AppState {
 
     pub presence: HashMap<Uuid, (String, Option<String>)>,
     pub typing: HashMap<Uuid, Vec<(Uuid, String, Instant)>>,
-    pub active_call: Option<ActiveCall>,
+    pub incoming: Option<IncomingCall>,
     pub toasts: Vec<Toast>,
     next_toast: u64,
 
@@ -472,6 +445,7 @@ impl AppState {
             conversations: Load::Idle,
             dm_messages: HashMap::new(),
             mls_messages: HashMap::new(),
+            private_pages: HashMap::new(),
             mls_setup: MlsSetup::Closed,
             friends: Load::Idle,
             friend_requests: Load::Idle,
@@ -480,8 +454,7 @@ impl AppState {
             trusted_devices: Load::Idle,
             admin: HashMap::new(),
             webhook_created: None,
-            voice_muted: false,
-            voice_deafened: false,
+            media_busy: false,
             vault_files: Load::Idle,
             purchases: Load::Idle,
             sales: Load::Idle,
@@ -490,7 +463,7 @@ impl AppState {
             settings: Load::Idle,
             presence: HashMap::new(),
             typing: HashMap::new(),
-            active_call: None,
+            incoming: None,
             toasts: Vec::new(),
             next_toast: 1,
             open_channel: None,
@@ -604,11 +577,6 @@ impl AppState {
                     self.raise(&e);
                 }
             }
-            Msg::VoiceFlags { muted, deafened } => {
-                self.voice_muted = muted;
-                self.voice_deafened = deafened;
-            }
-
             Msg::Descriptor(res) => {
                 // Server picker probe: failures show inline on the sign-in screen, not as toasts.
                 self.descriptor = match res {
@@ -683,15 +651,11 @@ impl AppState {
             Msg::Voice { channel, participants } => {
                 self.voice.insert(channel, participants);
             }
-            Msg::VoiceJoined { channel_id, channel_name } => {
-                self.voice_muted = false;
-                self.voice_deafened = false;
-                self.active_call = Some(ActiveCall { kind: CallKind::Voice { channel_id, channel_name }, started: Instant::now() });
+            Msg::CallEnded(id) => {
+                if self.incoming.as_ref().is_some_and(|c| c.call.id == id) {
+                    self.incoming = None;
+                }
             }
-            Msg::CallStarted { call, title } => {
-                self.active_call = Some(ActiveCall { kind: CallKind::Dm { call, title }, started: Instant::now() });
-            }
-            Msg::CallEnded => self.active_call = None,
 
             Msg::Conversations(res) => {
                 self.settle(|s| &mut s.conversations, res);
@@ -730,6 +694,22 @@ impl AppState {
             Msg::MlsSetup(step) => self.mls_setup = step,
             Msg::MlsStatusChanged => {}
             Msg::MlsMessages(items) => self.apply_mls_messages(items),
+            Msg::OlderPrivate { conversation, before, res } => {
+                // A reload, transfer or account switch can invalidate an outstanding page.
+                if !matches!(self.private_pages.get(&conversation), Some(Load::Loading)) { return; }
+                let result = res.map(|(rows, more)| {
+                    let valid = self.conversation_messages(conversation)
+                        .is_some_and(|items| items.iter().any(|m| m.id == before));
+                    if !valid { return true; }
+                    let list = self.mls_messages.entry(conversation).or_default();
+                    let mut known: std::collections::HashSet<_> = list.iter().map(|m| m.id).collect();
+                    let old = list.len();
+                    list.extend(rows.into_iter().filter(|m| m.conversation_id == conversation && known.insert(m.id)));
+                    list.sort_by_key(|m| m.created_at);
+                    more && list.len() > old
+                });
+                self.settle_in(|s| &mut s.private_pages, conversation, result);
+            }
             Msg::OpenConversation(_) | Msg::OpenChannel { .. } => {}
         }
     }
@@ -767,12 +747,9 @@ impl AppState {
             return None;
         }
         let mut all: Vec<DmMessageItem> = server.cloned().unwrap_or_default();
-        for m in local.into_iter().flatten() {
-            if !all.iter().any(|x| x.id == m.id) {
-                all.push(m.clone());
-            }
-        }
-        all.sort_by_key(|m| m.created_at);
+        let known: std::collections::HashSet<_> = all.iter().map(|m| m.id).collect();
+        all.extend(local.into_iter().flatten().filter(|m| !known.contains(&m.id)).cloned());
+        all.sort_by_key(|m| (m.created_at, m.seq));
         Some(all)
     }
 
@@ -934,15 +911,12 @@ impl AppState {
                 self.voice.insert(channel_id, participants);
             }
             WsServerEvent::CallUpdated { call } => {
-                if matches!(call.status.as_str(), "ended" | "rejected") {
-                    if matches!(&self.active_call, Some(ActiveCall { kind: CallKind::Dm { call: c, .. }, .. }) if c.id == call.id) {
-                        self.active_call = None;
+                // Realtime signals can only ring or dismiss. The media actor owns actual connections.
+                if call.status != "ringing" {
+                    if self.incoming.as_ref().is_some_and(|c| c.call.id == call.id) {
+                        self.incoming = None;
                     }
-                } else if let Some(ActiveCall { kind: CallKind::Dm { call: c, .. }, .. }) = &mut self.active_call {
-                    if c.id == call.id {
-                        *c = call;
-                    }
-                } else if self.active_call.is_none() && call.status == "ringing" && Some(call.initiated_by) != self.my_id() {
+                } else if !self.media_busy && self.incoming.is_none() && Some(call.initiated_by) != self.my_id() {
                     let title = self
                         .conversations
                         .data()
@@ -950,7 +924,7 @@ impl AppState {
                         .and_then(|c| c.participants.iter().find(|p| p.user_id == call.initiated_by))
                         .map(|p| p.display_name.clone())
                         .unwrap_or_else(|| "Unknown caller".into());
-                    self.active_call = Some(ActiveCall { kind: CallKind::Dm { call, title }, started: Instant::now() });
+                    self.incoming = Some(IncomingCall { call, title, started: Instant::now() });
                 }
             }
 
@@ -1317,14 +1291,8 @@ mod tests {
     }
 
     #[test]
-    fn calls_track_active_state() {
+    fn incoming_call_is_scoped_and_never_joins_from_signalling() {
         let mut s = signed_in(Uuid::new_v4());
-        let chan = Uuid::new_v4();
-        s.apply(Msg::VoiceJoined { channel_id: chan, channel_name: "lounge".into() });
-        assert_eq!(s.active_call.as_ref().unwrap().title(), "Voice: lounge");
-        s.apply(Msg::CallEnded);
-        assert!(s.active_call.is_none());
-
         let call = DmCallInfo {
             id: Uuid::new_v4(),
             conversation_id: Uuid::new_v4(),
@@ -1337,16 +1305,13 @@ mod tests {
             ended_at: None,
         };
         s.apply(Msg::Realtime(WsServerEvent::CallUpdated { call: call.clone() }));
-        assert!(
-            matches!(&s.active_call, Some(active) if matches!(&active.kind, CallKind::Dm { call: incoming, .. } if incoming.id == call.id)),
-            "the first incoming ring must be retained"
-        );
-        s.apply(Msg::CallStarted { call: call.clone(), title: "Bo".into() });
-        assert_eq!(s.active_call.as_ref().unwrap().title(), "Video call with Bo");
+        s.apply(Msg::CallEnded(Uuid::new_v4()));
+        assert_eq!(s.incoming.as_ref().unwrap().call.id, call.id);
+        assert!(!s.media_busy);
         let mut ended = call;
         ended.status = "ended".into();
         s.apply(Msg::Realtime(WsServerEvent::CallUpdated { call: ended }));
-        assert!(s.active_call.is_none());
+        assert!(s.incoming.is_none());
     }
 
     #[test]

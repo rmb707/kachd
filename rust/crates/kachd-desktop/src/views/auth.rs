@@ -43,8 +43,8 @@ pub struct AuthView {
     pub busy: bool,
     pub waiting_for_browser: bool,
     started: bool,
-    /// The "Switch server" section is expanded.
-    server_open: bool,
+    /// Until the user chooses, a failed probe opens the editor automatically.
+    server_open: Option<bool>,
 }
 
 /// Human wording for auth failures (401 here means bad credentials, not an expired session).
@@ -95,13 +95,15 @@ impl AuthView {
             busy: false,
             waiting_for_browser: false,
             started: false,
-            server_open: false,
+            server_open: None,
         }
     }
 
     pub fn set_server(&mut self, url: &str) {
         self.server_input = url.to_string();
         self.probed = None;
+        self.server_open = None;
+        self.url_error = None;
         self.started = false;
     }
 
@@ -167,7 +169,7 @@ impl AuthView {
     fn server_section(&mut self, ui: &mut Ui, cx: &mut Cx, recent: &[String]) {
         let name = host_label(self.probed.as_deref().unwrap_or(&self.server_input));
         let failed = matches!(cx.state.descriptor, Load::Failed(_)) || self.url_error.is_some();
-        let open = self.server_open || failed;
+        let open = self.server_open.unwrap_or(failed);
         egui::Frame::new().fill(theme::SURFACE_3).corner_radius(theme::radius(theme::R_CONTROL)).inner_margin(8).show(ui, |ui| {
             ui.horizontal(|ui| {
                 let (rect, _) = ui.allocate_exact_size(vec2(10.0, 16.0), egui::Sense::hover());
@@ -179,8 +181,8 @@ impl AuthView {
                     theme::SURFACE_3,
                 );
                 ui.label(theme::tabular(name));
-                if widgets::ghost_button(ui, "Switch").clicked() {
-                    self.server_open = !open;
+                if widgets::ghost_button(ui, if open { "Hide" } else { "Switch" }).clicked() {
+                    self.server_open = Some(!open);
                 }
             });
         });
@@ -207,9 +209,6 @@ impl AuthView {
         if submit {
             self.connect(cx);
         }
-        if let Some(err) = &self.url_error {
-            ui.label(RichText::new(err).color(theme::DANGER));
-        }
         if !recent.is_empty() {
             ui.horizontal_wrapped(|ui| {
                 for url in recent.iter().take(4) {
@@ -221,37 +220,26 @@ impl AuthView {
                 }
             });
         }
-        match &cx.state.descriptor {
-            Load::Idle => {}
-            Load::Loading => {
-                ui.horizontal(|ui| {
-                    ui.spinner();
-                    ui.label(theme::muted("Checking server"));
-                });
-            }
-            Load::Failed(msg) => {
-                widgets::error_banner(ui, msg, None);
-            }
-            Load::Ready(_) => {}
-        }
     }
 
     /// Sign in / Create account for the connected server.
     fn credentials(&mut self, ui: &mut Ui, cx: &mut Cx) {
+        if let Some(error) = &self.url_error {
+            ui.label(RichText::new(error).color(theme::DANGER));
+            return;
+        }
         let Some(d) = cx.state.descriptor.data().cloned() else {
-            match &cx.state.descriptor {
-                Load::Failed(_) => {
-                    ui.label(theme::subheading("Can't reach this server"));
-                    ui.label(theme::muted("Check the address below, or switch to another server."));
+            if let Load::Failed(message) = &cx.state.descriptor {
+                ui.label(RichText::new(message).color(theme::DANGER));
+                if self.server_open == Some(false) && widgets::secondary_button(ui, "Try Again").clicked() {
+                    self.server_open = None;
+                    self.connect(cx);
                 }
-                _ => {
-                    ui.add_space(8.0);
-                    ui.horizontal(|ui| {
-                        ui.spinner();
-                        ui.label(theme::muted("Connecting to your server"));
-                    });
-                    ui.add_space(8.0);
-                }
+            } else {
+                ui.horizontal(|ui| {
+                    ui.spinner();
+                    ui.label(theme::muted("Connecting to your server"));
+                });
             }
             return;
         };

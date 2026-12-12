@@ -43,7 +43,7 @@ pub enum UrlError {
     Credentials,
 }
 
-fn is_local_host(host: &Host<&str>) -> bool {
+pub(crate) fn is_local_host(host: &Host<&str>) -> bool {
     match host {
         Host::Domain(d) => *d == "localhost" || d.ends_with(".local") || d.ends_with(".lan"),
         Host::Ipv4(ip) => ip.is_loopback() || ip.is_private() || ip.is_link_local(),

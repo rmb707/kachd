@@ -441,7 +441,6 @@ impl MessagesView {
         let me = state.my_id();
         let title = conversation_title(&conv, me);
         let pol = crypto::policy(&conv, cx.crypto);
-        let caps = state.capabilities();
 
         ui.horizontal(|ui| {
             ui.set_min_height(51.0);
@@ -484,16 +483,20 @@ impl MessagesView {
                         }
                     });
                 }
-                if caps.dm_calls {
-                    let in_call = matches!(&state.active_call, Some(c) if matches!(&c.kind, crate::state::CallKind::Dm { call, .. } if call.conversation_id == conv.id));
-                    if in_call {
-                        ui.label(theme::faint("In a call"));
+                if conv.encryption_mode == MODE_MLS && cx.crypto.can_send_private() {
+                    let button = if cx.compact {
+                        widgets::icon_button(ui, Icon::Download, "Transfer history")
                     } else {
-                        if widgets::icon_button(ui, Icon::Video, "Start video call").clicked() {
-                            cx.act(Action::StartCall { conversation: conv.id, title: title.clone(), video: true });
-                        }
-                        if widgets::icon_button(ui, Icon::Phone, "Start voice call").clicked() {
-                            cx.act(Action::StartCall { conversation: conv.id, title: title.clone(), video: false });
+                        widgets::secondary_button(ui, "Transfer history")
+                    };
+                    if button.clicked() {
+                        cx.act(Action::OpenHistory(conv.id));
+                    }
+                }
+                if state.capabilities().dm_calls && state.capabilities().livekit_configured && !state.media_busy && state.incoming.is_none() {
+                    for (video, icon, label) in [(true, Icon::Video, "Start video call · camera turns on when answered"), (false, Icon::Phone, "Start voice call · join muted")] {
+                        if widgets::icon_button(ui, icon, label).clicked() {
+                            cx.act(Action::Media(crate::media::Request::Dial { conversation: conv.id, name: title.clone(), video }));
                         }
                     }
                 }
@@ -560,6 +563,17 @@ impl MessagesView {
                 let private = conv.encryption_mode == MODE_MLS;
                 let mut events = Vec::new();
                 egui::ScrollArea::vertical().auto_shrink([false, false]).stick_to_bottom(true).show(ui, |ui| {
+                    if private && cx.crypto.can_send_private() && list.len() >= 50 {
+                        match state.private_pages.get(&conv.id) {
+                            Some(Load::Ready(false)) => {}
+                            Some(Load::Loading) => widgets::loading(ui, "Loading earlier messages…"),
+                            _ => {
+                                if widgets::secondary_button(ui, "Load earlier messages").clicked() {
+                                    cx.act(Action::OlderPrivate { conversation: conv.id, before: list[0].id });
+                                }
+                            }
+                        }
+                    }
                     let mut prev: Option<&DmMessageItem> = None;
                     let mut prev_day = None;
                     for (m, (text, locked)) in list.iter().zip(&bodies) {

@@ -29,3 +29,27 @@ A saved server takes precedence. Bare domains use HTTPS, and HTTP is accepted on
 ```sh
 python3 validate_contracts.py
 ```
+
+## Optional Apple push notifications
+
+Push is off in ordinary unsigned builds. For a push-capable build, enable the
+Push Notifications capability on the target's App ID and use a matching profile.
+Set both of the following in the build/signing configuration:
+
+- `CODE_SIGN_ENTITLEMENTS=KachdiOSPush.entitlements` (iOS/iPadOS) or
+  `CODE_SIGN_ENTITLEMENTS=KachdmacOSPush.entitlements` (includes Mac sandbox permissions).
+- `KACHD_APNS_ENVIRONMENT=development` for a development profile, or
+  `KACHD_APNS_ENVIRONMENT=production` for distribution. Check the final exported
+  signature and Info.plist match. Do not re-sign with a non-push entitlement file.
+
+The server must configure the matching APNs topic (the final bundle ID) and
+signing key. No provider secrets belong in an app. Use **Settings → Notifications**
+to opt in for the current login. The app requests authorization only after opt-in,
+refreshes the APNs registration on activation, and resolves generic alert taps
+through the signed-in inbox. Switching servers or signing out clears local consent.
+An APNs acceptance is not delivery proof: test DM and mention taps from a locked
+physical device, after a cold start, after a permission change and after logout.
+
+## Switching devices
+
+After enrollment, open a private chat and choose **Conversation devices**. A device already in the chat can approve the new device's code for future messages. **Transfer earlier messages** moves readable text separately using an encrypted file (up to 8 MiB) and 24 words. Neither step replaces the other. See [device approval and history](../../rust/crates/kachd-desktop/README.md#approve-a-new-device-for-a-private-conversation) and the [provider-free alert checks](../../docs/qa/KACHD-E2E.md#local-alerts-on-simulators-and-emulators).

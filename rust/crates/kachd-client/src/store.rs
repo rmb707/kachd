@@ -290,6 +290,28 @@ impl LocalStore {
         Ok(())
     }
 
+    /// Atomically add authenticated records without replacing existing local history.
+    pub(crate) fn insert_missing<T: Serialize>(
+        &self,
+        scope: &str,
+        bucket: &str,
+        entries: &[(String, T)],
+    ) -> Result<usize> {
+        let mut connection = self.connection.lock();
+        let tx = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let mut inserted = 0;
+        for (name, value) in entries {
+            let bytes = self.encode(scope, bucket, name, value)?;
+            inserted += tx.execute(
+                "INSERT INTO records(scope,bucket,name,sealed) VALUES(?1,?2,?3,?4)
+                 ON CONFLICT(scope,bucket,name) DO NOTHING",
+                params![scope, bucket, name, bytes],
+            )?;
+        }
+        tx.commit()?;
+        Ok(inserted)
+    }
+
     fn encode<T: Serialize>(
         &self,
         scope: &str,
@@ -355,7 +377,7 @@ fn aad(origin: &str, scope: &str, bucket: &str, name: &str) -> Vec<u8> {
     aad
 }
 
-fn seal(
+pub(crate) fn seal(
     key: &[u8; 32],
     origin: &str,
     scope: &str,
@@ -380,7 +402,7 @@ fn seal(
     Ok(bytes)
 }
 
-fn unseal(
+pub(crate) fn unseal(
     key: &[u8; 32],
     origin: &str,
     scope: &str,

@@ -640,24 +640,19 @@ impl CommunitiesView {
 
     fn voice_body(&mut self, ui: &mut Ui, cx: &mut Cx, channel: &ChannelInfo) {
         let state = cx.state;
-        let in_this = matches!(&state.active_call, Some(c) if matches!(&c.kind, crate::state::CallKind::Voice { channel_id, .. } if *channel_id == channel.id));
         widgets::card(ui, |ui| {
-            ui.horizontal(|ui| {
-                ui.label(theme::subheading("Voice"));
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    if !cx.state.capabilities().voice_channels {
-                        ui.label(theme::faint("Voice isn't enabled on this server."));
-                    } else if in_this {
-                        if widgets::danger_button(ui, "Leave Voice").clicked() {
-                            if let Some(c) = &state.active_call {
-                                cx.act(Action::LeaveCall(c.kind.clone()));
-                            }
-                        }
-                    } else if widgets::primary_button(ui, "Join Voice").clicked() {
-                        cx.act(Action::JoinVoice { channel: channel.id, name: channel.name.clone() });
-                    }
-                });
-            });
+            ui.label(theme::subheading("Voice"));
+            let caps = state.capabilities();
+            if !caps.voice_channels || !caps.livekit_configured {
+                ui.label(theme::muted("Voice isn't configured on this server."));
+            } else if state.media_busy || state.incoming.is_some() {
+                ui.label(theme::muted("Finish the current call before joining another room."));
+            } else {
+                if widgets::primary_button(ui, "Join Voice").clicked() {
+                    cx.act(Action::Media(crate::media::Request::Join { channel: channel.id, name: channel.name.clone() }));
+                }
+                ui.label(theme::muted("Join muted with your camera off. You can share a window or display once connected."));
+            }
             ui.add_space(6.0);
             let parts = state.voice.get(&channel.id).map(Vec::as_slice).unwrap_or(&[]);
             if parts.is_empty() {
@@ -668,14 +663,13 @@ impl CommunitiesView {
                     widgets::avatar_on(ui, &p.display_name, 30.0, Some(state.status_of(p.user_id, "online")), theme::CARD);
                     ui.label(&p.display_name);
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        if p.video_enabled { icons::icon(ui, Icon::Video, 16.0, theme::TEXT_FAINT); }
                         if p.muted {
                             icons::icon(ui, Icon::MicOff, 16.0, theme::TEXT_FAINT);
                         }
                     });
                 });
             }
-            ui.add_space(6.0);
-            ui.label(theme::faint("Audio and video aren't available in this desktop build yet. Joining shows you in the room and lets others see you're here."));
         });
     }
 

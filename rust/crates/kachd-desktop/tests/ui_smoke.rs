@@ -247,7 +247,8 @@ fn an_unreachable_server_opens_the_server_section_automatically() {
     h.frames(1);
     h.app.handle(Msg::Descriptor(Err(kachd_desktop::backend::ApiError::network("down"))));
     let text = h.frames(3);
-    assert!(text.contains("Can't reach this server"), "{text}");
+    assert_eq!(text.matches("Can't reach").count(), 1, "{text}");
+    assert!(text.contains("Hide") && !text.contains("address below"), "{text}");
     assert!(text.contains("Connect"), "the URL field is shown so it can be fixed:\n{text}");
 }
 
@@ -408,7 +409,7 @@ fn communities_dialogs_and_voice_channel_render() {
     }
     h.app.dispatch(Action::OpenChannel { community: id(COMMUNITY), channel: id(VOICE) });
     let voice = h.frames(3);
-    assert!(voice.contains("Join Voice"));
+    assert!(voice.contains("Join muted") && voice.contains("Join Voice"), "{voice}");
 }
 
 #[test]
@@ -459,10 +460,15 @@ fn incoming_call_and_destructive_confirm_are_reachable_in_the_dock() {
         let mut h = Harness::new(width);
         h.sign_in();
         populate(&mut h);
-        let call = serde_json::from_value(json!({"id":Uuid::new_v4(),"conversationId":CONV_MLS,"initiatedBy":PEER,"status":"ringing","video":false,"roomName":"call","participantIds":[],"startedAt":NOW,"endedAt":null})).unwrap();
-        h.app.handle(Msg::Realtime(kachd_protocol::realtime::WsServerEvent::CallUpdated { call }));
+        let mut call: kachd_protocol::voice::DmCallInfo = serde_json::from_value(json!({"id":Uuid::new_v4(),"conversationId":CONV_MLS,"initiatedBy":PEER,"status":"ringing","video":false,"roomName":"call","participantIds":[],"startedAt":NOW,"endedAt":null})).unwrap();
+        h.app.handle(Msg::Realtime(kachd_protocol::realtime::WsServerEvent::CallUpdated { call: call.clone() }));
         let text = h.frames(3);
-        assert!(text.contains("Incoming call") && text.contains("Accept") && text.contains("Decline"), "{text}");
+        assert!(text.contains("Incoming call") && text.contains("Answer") && !text.contains("Answer on mobile") && text.contains("Decline"), "{text}");
+        assert!(!text.contains("Accept"), "{text}");
+        call.status = "active".into();
+        h.app.handle(Msg::Realtime(kachd_protocol::realtime::WsServerEvent::CallUpdated { call }));
+        let text = h.frames(2);
+        assert!(!text.contains("Incoming call") && !text.contains("End Call"), "{text}");
         h.app.dispatch(Action::DeleteMessage { channel: id(CHANNEL), message: Uuid::new_v4() });
         let text = h.frames(2);
         assert!(text.contains("Delete Message") && text.contains("Cancel"), "{text}");
@@ -482,4 +488,54 @@ fn messages_and_communities_choose_content_and_alert_requests_navigate() {
     assert_eq!(h.app.route, Route::Messages);
     assert!(text.contains("Requests"), "{text}");
     assert_eq!(h.app.state.open_conversation, None);
+}
+
+#[test]
+fn transfer_is_for_enrolled_private_conversations_only() {
+    let mut h = Harness::new(1280.0);
+    h.app.set_crypto(Box::new(Device(MlsDeviceStatus::NotEnrolled)));
+    h.sign_in();
+    populate(&mut h);
+    h.app.dispatch(Action::OpenConversation(id(CONV_MLS)));
+    assert!(!h.frames(3).contains("Transfer history"));
+    h.app.set_crypto(Box::new(Device(MlsDeviceStatus::Ready { device_id: "d".into() })));
+    assert!(h.frames(3).contains("Transfer history"));
+    h.app.dispatch(Action::OpenHistory(id(CONV_MLS)));
+    let text = h.frames(3);
+    assert!(text.contains("Save encrypted file") && text.contains("Restore from file"), "{text}");
+    assert!(text.contains("does not enable future messages"));
+    assert!(text.contains("Conversation devices"));
+    h.app.go(Route::Home);
+    assert!(!h.frames(3).contains("Restore from file"));
+}
+
+#[test]
+fn a_restored_device_can_page_back_but_not_send_before_admission() {
+    struct HistoryOnly;
+    impl DmCrypto for HistoryOnly {
+        fn status(&self) -> MlsDeviceStatus { MlsDeviceStatus::Ready { device_id: "new".into() } }
+        fn can_send_private(&self) -> bool { true }
+        fn missing_membership(&self, _: Uuid) -> bool { true }
+        fn open(&self, _: &kachd_protocol::dm::DmMessageItem) -> Option<String> { None }
+    }
+    let mut h = Harness::new(1280.0);
+    h.app.set_crypto(Box::new(HistoryOnly));
+    h.sign_in();
+    populate(&mut h);
+    let conversation = id(CONV_MLS);
+    h.app.dispatch(Action::OpenConversation(conversation));
+    let rows: Vec<_> = (0..50).map(|_| dm_message(CONV_MLS, "restored", None)).collect();
+    let before = rows[0].id;
+    h.app.state.apply(Msg::DmMessages { conversation, res: Ok(rows) });
+    let text = h.frames(3);
+    assert!(text.contains("History only.") && text.contains("Transfer history"), "{text}");
+    assert!(!text.contains("Encrypted message to"));
+    h.app.dispatch(Action::OlderPrivate { conversation, before });
+    let mut earlier = dm_message(CONV_MLS, "earlier page", None);
+    earlier.created_at -= chrono::Duration::days(1);
+    h.app.state.apply(Msg::OlderPrivate { conversation, before, res: Ok((vec![earlier.clone(), earlier], false)) });
+    let all = h.app.state.conversation_messages(conversation).unwrap();
+    assert_eq!(all.len(), 51);
+    assert_eq!(all[0].content, "earlier page");
+    assert_eq!(h.app.state.private_pages[&conversation].data(), Some(&false));
 }

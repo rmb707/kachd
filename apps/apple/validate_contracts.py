@@ -209,7 +209,21 @@ def check_android():
     ns = "{http://schemas.android.com/apk/res/android}"
     permissions = {p.get(ns + "name") for p in manifest.findall("uses-permission")}
     require({"android.permission.INTERNET", "android.permission.POST_NOTIFICATIONS"} <= permissions, "Missing permission")
-    require(any(e.get(ns + "scheme") == "com.kachd.app.auth" for e in manifest.findall(".//data")), "Missing callback")
+    require('applicationId = "com.kachd.app"' in (ANDROID / "app/build.gradle.kts").read_text() and
+            any(e.get(ns + "scheme") == "${applicationId}.auth" and e.get(ns + "host") == "callback"
+                for e in manifest.findall(".//data")), "Callback must be scoped to the installed application ID")
+    flags = {m.get(ns + "name"): m.get(ns + "value") for m in manifest.findall("application/meta-data")}
+    require(flags.get("firebase_messaging_installation_id_enabled") == "true",
+            "FirebaseMessaging.register() is disabled without Installation ID mode")
+    require(flags.get("firebase_messaging_auto_init_enabled") == "false" and
+            flags.get("firebase_analytics_collection_enabled") == "false", "Firebase must not auto-start")
+    require(any(p.get(ns + "name") == "com.google.firebase.provider.FirebaseInitProvider" and
+                p.get("{http://schemas.android.com/tools}node") == "remove"
+                for p in manifest.findall("application/provider")), "FirebaseInitProvider must not bypass consent")
+    require(any(s.get(ns + "name") == ".PushService" and s.get(ns + "exported") == "false" and
+                any(a.get(ns + "name") == "com.google.firebase.MESSAGING_EVENT"
+                    for a in s.findall("intent-filter/action")) for s in manifest.findall("application/service")),
+            "Missing private Firebase message service")
     for f in (ANDROID / "app/src/main/res").rglob("*.xml"):
         ET.parse(f)
     for file in KOTLIN.rglob("*.kt"):
@@ -220,7 +234,7 @@ def check_android():
     require("gradle-8.11.1-bin.zip" in (ANDROID / "gradle/wrapper/gradle-wrapper.properties").read_text(), "Incorrect wrapper")
     with zipfile.ZipFile(ANDROID / "gradle/wrapper/gradle-wrapper.jar") as jar:
         require("org/gradle/wrapper/GradleWrapperMain.class" in jar.namelist(), "Invalid Gradle wrapper")
-    print("Android: manifest, resources, source packages and Gradle wrapper validated")
+    print("Android: FID registration, consent, message service, manifest, resources, source packages and Gradle wrapper validated")
 
 
 def main():

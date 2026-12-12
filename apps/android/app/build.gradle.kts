@@ -1,3 +1,5 @@
+import groovy.json.JsonSlurper
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -13,11 +15,31 @@ val releaseKeyPassword = System.getenv("ANDROID_KEY_PASSWORD")?.takeIf { it.isNo
 fun buildConfigString(value: String) = "\"" + value
     .replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n").replace("\r", "\\r") + "\""
 
+val firebaseFields = providers.gradleProperty("KACHD_GOOGLE_SERVICES_FILE").orNull?.let { path ->
+    val config = File(path)
+    require(config.isAbsolute && config.isFile) { "KACHD_GOOGLE_SERVICES_FILE must be an absolute file path" }
+    val root = JsonSlurper().parse(config) as Map<*, *>
+    val projectInfo = root["project_info"] as Map<*, *>
+    val client = (root["client"] as List<*>).filterIsInstance<Map<*, *>>().first { entry ->
+        val info = entry["client_info"] as Map<*, *>
+        (info["android_client_info"] as? Map<*, *>)?.get("package_name") == "com.kachd.app"
+    }
+    mapOf(
+        "APP_ID" to (client["client_info"] as Map<*, *>)["mobilesdk_app_id"],
+        "API_KEY" to ((client["api_key"] as List<*>).first() as Map<*, *>)["current_key"],
+        "PROJECT_ID" to projectInfo["project_id"],
+        "SENDER_ID" to projectInfo["project_number"],
+    ).mapValues { (_, value) -> (value as String).also { require(it.isNotBlank()) } }
+}
+
 android {
     namespace = "com.kachd.app"
     compileSdk = 36
     defaultConfig {
         applicationId = "com.kachd.app"
+        for (field in listOf("APP_ID", "API_KEY", "PROJECT_ID", "SENDER_ID")) {
+            buildConfigField("String", "FCM_$field", buildConfigString(firebaseFields?.get(field).orEmpty()))
+        }
         minSdk = 26
         targetSdk = 36
         versionCode = 9001
@@ -40,8 +62,17 @@ android {
             }
         }
     }
+    val localAlertQA = providers.gradleProperty("KACHD_LOCAL_ALERT_QA").orNull == "true"
     buildTypes {
-        debug { buildConfigField("String", "DEFAULT_SERVER_URL", buildConfigString(configuredServer ?: "http://127.0.0.1:8080")) }
+        debug {
+            if (localAlertQA) {
+                require(configuredServer == "http://127.0.0.1:18665" && firebaseFields == null) {
+                    "Local alert QA requires loopback port 18665 and no Firebase project."
+                }
+                applicationIdSuffix = ".localqa"
+            }
+            buildConfigField("String", "DEFAULT_SERVER_URL", buildConfigString(configuredServer ?: "http://127.0.0.1:8080"))
+        }
         release {
             buildConfigField("String", "DEFAULT_SERVER_URL", buildConfigString(configuredServer.orEmpty()))
             signingConfigs.findByName("release")?.let { signingConfig = it }
@@ -59,6 +90,9 @@ android {
 }
 
 dependencies {
+    implementation("com.google.firebase:firebase-messaging:26.0.3")
+    implementation("com.google.firebase:firebase-installations:20.0.0")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.10.2")
     implementation(platform("androidx.compose:compose-bom:2025.04.01"))
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-extended")

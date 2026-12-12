@@ -46,7 +46,7 @@ import kotlinx.serialization.json.*
 }
 
 @Composable private fun DmTopBar(
-    conversation: DmConversationSummary, me: String?, back: () -> Unit, openCall: () -> Unit, manage: (() -> Unit)?,
+    conversation: DmConversationSummary, me: String?, back: () -> Unit, openCall: () -> Unit, manage: (() -> Unit)?, showDevices: (() -> Unit)? = null,
 ) {
     val engine = LocalEngine.current
     val haptics = LocalHapticFeedback.current
@@ -58,6 +58,7 @@ import kotlinx.serialization.json.*
         else peer?.let { "@${it.username}" + if (it.status == "online") " · online" else "" }
     ThreadTopBar(back, conversation.title(me), subtitle,
         badge = if (conversation.isPrivate) ({ EncryptionBadge("OpenMLS E2EE") }) else null) {
+        if (conversation.isPrivate && showDevices != null) IconAction("Conversation devices", Icons.Rounded.Devices, onClick = showDevices)
         if (capabilities?.dmCalls == true && capabilities.livekitConfigured) IconAction("Start call", Icons.Rounded.Call) {
             haptics.performHapticFeedback(HapticFeedbackType.Confirm)
             engine.action {
@@ -89,10 +90,18 @@ import kotlinx.serialization.json.*
 @Composable private fun ColumnScope.DmThreadContent(conversation: DmConversationSummary, me: String?, back: () -> Unit, openCall: () -> Unit) {
     val engine = LocalEngine.current
     var managing by remember { mutableStateOf(false) }
+    var devices by remember(conversation.id) { mutableStateOf(false) }
+    var historyRevision by remember(conversation.id) { mutableIntStateOf(0) }
+    var membership by remember(conversation.id) { mutableStateOf<String?>(null) }
     var enrolling by remember { mutableStateOf(false) }
     var checkingSetup by remember { mutableStateOf(false) }
     val peer = conversation.participants.firstOrNull { it.userId != me }
-    DmTopBar(conversation, me, back, openCall, if (conversation.kind == "group") ({ managing = true }) else null)
+    DmTopBar(conversation, me, back, openCall, if (conversation.kind == "group") ({ managing = true }) else null,
+        if (membership != null) ({ devices = true }) else null)
+    if (devices) ConversationDevices(conversation, membership == "ready", { historyRevision++ }) {
+        devices = false
+        engine.refresh()
+    }
     if (conversation.encryptionMode == "openmls-v1" || conversation.encryptionMode == "pending-setup") {
         Loaded(fetch = { engine.call(Command.MlsStatus).decode<MlsStatusSummary>() }, skeleton = { MessageSkeleton() }) { status ->
             LaunchedEffect(conversation.id, conversation.encryptionMode, status.enrolled) {
@@ -112,7 +121,7 @@ import kotlinx.serialization.json.*
                     contentAlignment = Alignment.Center) {
                     Box(Modifier.widthIn(max = 420.dp)) { EnrollmentCard { enrolling = true } }
                 }
-                conversation.isPrivate -> DmTimeline(conversation, me)
+                conversation.isPrivate -> DmTimeline(conversation, me, membership, { membership = it }, { devices = true }, historyRevision)
                 conversation.encryptionMode == "pending-setup" -> EmptyStatePanel(
                     Icons.Rounded.LockClock,
                     if (conversation.kind == "group" || peer == null) "Waiting for members to set up E2EE"
@@ -139,14 +148,17 @@ import kotlinx.serialization.json.*
     if (enrolling) MlsEnrollmentSheet { enrolling = false }
 }
 
-@Composable private fun ColumnScope.DmTimeline(conversation: DmConversationSummary, me: String?) {
+@Composable private fun ColumnScope.DmTimeline(
+    conversation: DmConversationSummary, me: String?, membership: String? = null,
+    onMembership: (String) -> Unit = {}, showDevices: () -> Unit = {}, historyRevision: Int = 0,
+) {
     val engine = LocalEngine.current
     val capabilities = LocalState.current.account?.capabilities
     val haptics = LocalHapticFeedback.current
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
     val plaintext = !conversation.isPrivate && conversation.encryptionMode != "legacy-archive"
-    val writable = conversation.isPrivate || (conversation.encryptionMode == "plaintext" && capabilities?.mlsDms == false)
+    val writable = if (conversation.isPrivate) membership == "ready" else conversation.encryptionMode == "plaintext" && capabilities?.mlsDms == false
     val canReact = capabilities?.dmReactions == true && conversation.kind != "group" && !conversation.isPrivate
     val canAttach = writable && plaintext && capabilities?.channelAttachments == true
     val title = conversation.title(me)
@@ -185,11 +197,59 @@ import kotlinx.serialization.json.*
             engine.refresh()
         }
     }
+    // Keep the latest page live. The continuation only advances when its own
+    // fetch succeeds, never when an unrelated realtime refresh arrives.
+    val historyKey = Triple(conversation.id, conversation.encryptionMode, historyRevision)
+    var previous by remember(historyKey) { mutableStateOf<List<DmMessageItem>>(emptyList()) }
+    var older by remember(historyKey) { mutableStateOf<List<DmMessageItem>>(emptyList()) }
+    var before by remember(historyKey) { mutableStateOf<String?>(null) }
+    var paging by remember(historyKey) { mutableStateOf(false) }
+    fun List<DmMessageItem>.chronological() = if (all { it.seq != null }) sortedBy { it.seq }
+        else sortedBy { messageDate(it.createdAt) }
+    fun JsonElement.cursor() = (this as? JsonObject)?.get("next_cursor")?.jsonPrimitive?.contentOrNull
+    fun loadOlder() {
+        val cursor = before ?: return
+        if (paging) return
+        paging = true
+        scope.launch {
+            try {
+                val page = engine.call(Command.ListDmMessages(conversation.id, cursor))
+                val batch = page.rows<DmMessageItem>("dmMessages")
+                if (before == cursor) {
+                    older = (batch + older).distinctBy { it.id }
+                    before = page.cursor()?.takeUnless { it == cursor || batch.isEmpty() }
+                }
+            } catch (e: CancellationException) { throw e }
+            catch (e: Exception) { engine.showError(e) }
+            finally { paging = false }
+        }
+    }
     Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
-        Loaded(conversation.id to conversation.encryptionMode, { fetchDmMessages(engine, conversation).sortedBy { messageDate(it.createdAt) } },
-            skeleton = { MessageSkeleton() }) { rows ->
+        Loaded(historyKey, {
+            val page = engine.call(Command.ListDmMessages(conversation.id))
+            val head = page.rows<DmMessageItem>("dmMessages").chronological()
+            if (conversation.isPrivate) {
+                onMembership((page as? JsonObject)?.get("mlsState")?.jsonPrimitive?.content ?: "unknown")
+                val overlap = previous.indexOfFirst { it.id == head.firstOrNull()?.id }
+                if (older.isEmpty() || overlap < 0) {
+                    older = emptyList()
+                    before = page.cursor()
+                } else if (overlap > 0) {
+                    // New messages can displace the oldest rows of the head page.
+                    older = (older + previous.take(overlap)).distinctBy { it.id }
+                }
+                previous = head
+            }
+            head
+        }, skeleton = { MessageSkeleton() }) { head ->
+            val rows = remember(head, older) {
+                (head + older).distinctBy { it.id }.chronological()
+            }
             val byId = remember(rows) { rows.associateBy { it.id } }
-            ChatTimeline(rows, { it.id }, { it.createdAt }, { it.senderId }) { msg, grouped ->
+            ChatTimeline(rows, { it.id }, { it.createdAt }, { it.senderId },
+                loadOlder = if (before == null) null else ::loadOlder, loadingOlder = paging,
+                canRead = !conversation.isPrivate || writable,
+                onRead = { last -> engine.action { engine.call(Command.MarkConversationRead(conversation.id, last.id)) } }) { msg, grouped ->
                 ChatRow(msg.senderDisplayName, msg.createdAt, grouped, msg.editedAt != null,
                     Modifier.messageActions(msg.deletedAt == null) { menu = msg }) {
                     msg.replyToId?.let { key ->
@@ -202,9 +262,6 @@ import kotlinx.serialization.json.*
                     msg.attachments.forEach { Attachment(it) }
                     if (canReact && msg.ciphertextB64 == null) ReactionChips(msg.reactions) { react(msg, it.emoji) }
                 }
-            }
-            LaunchedEffect(rows.lastOrNull()?.id) {
-                if (rows.isNotEmpty()) engine.action { engine.call(Command.MarkConversationRead(conversation.id)) }
             }
         }
     }
@@ -238,6 +295,13 @@ import kotlinx.serialization.json.*
                 catch (e: Exception) { engine.showError(e) }
                 finally { sending = false }
             }
+        }
+    } else if (conversation.isPrivate) {
+        if (membership != null) Column(Modifier.fillMaxWidth().padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(if (membership == "not_member") "Approve this device from one that already reads this chat."
+                else "Can’t confirm access to this private chat yet.", style = KachdType.Caption, color = InkSecondary)
+            if (membership == "not_member") KachdButton("Conversation devices", showDevices, style = KachdButtonStyle.Secondary)
+            KachdButton("Check Again", { engine.refresh() }, style = KachdButtonStyle.Ghost)
         }
     } else Box(Modifier.fillMaxWidth().background(Canvas).padding(horizontal = 16.dp, vertical = 14.dp), contentAlignment = Alignment.Center) {
         Text(
@@ -284,9 +348,6 @@ private fun displayText(message: DmMessageItem) = when {
     message.ciphertextB64 != null && message.content.isEmpty() -> "Encrypted message"
     else -> message.content
 }
-
-private suspend fun fetchDmMessages(engine: KachdEngine, conversation: DmConversationSummary): List<DmMessageItem> =
-    engine.call(Command.ListDmMessages(conversation.id)).rows("dmMessages")
 
 private sealed interface GroupConfirm {
     data class Remove(val member: FriendUser) : GroupConfirm
@@ -382,4 +443,63 @@ private sealed interface GroupConfirm {
             }
         }
     }
+}
+
+@Composable private fun ConversationDevices(conversation: DmConversationSummary, canApprove: Boolean, restored: () -> Unit, close: () -> Unit) {
+    val engine = LocalEngine.current
+    val clipboard = LocalClipboard.current
+    val scope = rememberCoroutineScope()
+    var code by remember { mutableStateOf("") }
+    var other by remember { mutableStateOf("") }
+    var failure by remember { mutableStateOf<String?>(null) }
+    var confirm by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+    var approved by remember { mutableStateOf(false) }
+    var transfer by remember { mutableStateOf(false) }
+    LaunchedEffect(conversation.id) {
+        try { code = engine.call(Command.MlsDeviceCode).jsonPrimitive.content }
+        catch (e: CancellationException) { throw e }
+        catch (e: Exception) { failure = e.localizedMessage }
+    }
+    if (transfer) {
+        HistoryTransfer(conversation, restored, close)
+        return
+    }
+    Sheet("Conversation devices", close) {
+        Text(conversation.title(LocalState.current.account?.user?.id), style = KachdType.BodyStrong)
+        Text("On the new device, copy this code to a device that already reads this conversation.", color = InkSecondary)
+        if (code.isNotEmpty()) {
+            Text(code, style = KachdType.Mono)
+            KachdButton("Copy This Device’s Code", {
+                scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("Device code", code))) }
+            }, style = KachdButtonStyle.Secondary)
+        }
+        HorizontalDivider(color = Hairline)
+        if (!canApprove) Text("On an approved device, open this conversation and choose Conversation devices to enter the code above.", color = InkSecondary)
+        else if (approved) Text("Device approved for future messages.") else {
+            Text("Only approve a code you copied directly from your own device. Earlier messages won’t be shared.", color = InkSecondary)
+            Field("Other device’s code", other, { other = it }, enabled = !busy, mono = true, singleLine = false)
+            KachdButton("Approve Device", { confirm = true }, enabled = !busy && code.isNotEmpty() && other.isNotBlank() && other != code, busy = busy)
+        }
+        failure?.let { Text(it, color = StatusDanger) }
+        HorizontalDivider(color = Hairline)
+        KachdButton("Transfer earlier messages", { transfer = true }, style = KachdButtonStyle.Secondary,
+            enabled = !busy && code.isNotEmpty())
+    }
+    if (confirm) KachdDialog("Allow this device to read and send future messages here?",
+        "Compare this code with your new device:\n$other", onDismiss = { confirm = false }, confirmLabel = "Approve Device", onConfirm = {
+            confirm = false
+            val target = other
+            scope.launch {
+                busy = true
+                failure = null
+                try {
+                    engine.call(Command.MlsApproveDevice(conversation.id, target))
+                    other = ""
+                    approved = true
+                } catch (e: CancellationException) { throw e }
+                catch (e: Exception) { failure = e.localizedMessage ?: "Couldn’t approve this device." }
+                finally { busy = false }
+            }
+        })
 }

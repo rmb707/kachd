@@ -20,6 +20,8 @@
 - **True native apps, zero WebView bloat:** SwiftUI on iOS/iPadOS/macOS, Jetpack Compose on Android, and native `eframe`/egui Rust on Windows & Linux — all powered by one shared Rust engine (`kachd-client`).
 - **Point any app at any server:** Connect to managed Kachd or your own self-hosted **[`kachd-server`](https://github.com/rmb707/kachd-server)** with strict per-origin session, Keychain/Keystore, and MLS state isolation.
 - **Honest encryption boundaries:** Private 1:1 and group DMs run on OpenMLS (`openmls-v1`); community channels stay server-hosted for moderation, search, pins, polls, threads, and Vault file sharing.
+- **[Rust desktop calls and screen sharing](rust/crates/kachd-desktop/README.md#calls-and-screen-sharing):** LiveKit voice channels and DM calls with separate camera and screen tracks. Requires a media-enabled server; calls are not OpenMLS-encrypted messages.
+- **[Move private conversations](rust/crates/kachd-desktop/README.md#approve-a-new-device-for-a-private-conversation):** Approve a new device for future messages and transfer earlier readable text separately. This requires an existing device.
 - **Obsidian Craft v2.0 ([`DESIGN.md`](DESIGN.md)):** One unified dark architectural design system across every screen and platform.
 
 ## Platforms & Architecture
@@ -35,10 +37,10 @@
 
 ## Building From Source
 
-Requires Rust 1.91+ (plus Xcode 16+ for Apple targets, JDK 17 + Android SDK 36 / NDK for Android):
+Requires Rust 1.91+ (plus Xcode 16+ for Apple targets, JDK 17 + Android SDK 36 / NDK for Android). For Linux desktop builds, see the [Clang 21+ and native library requirements](rust/crates/kachd-desktop/README.md#linux-build-requirements).
 
 ```sh
-# Run the full Rust test suite (protocol, client, FFI, and 131 desktop tests)
+# Run the full Rust test suite (protocol, client, FFI, and desktop tests)
 cargo test --manifest-path rust/Cargo.toml --workspace
 
 # Validate FFI wire bindings, design tokens, and Apple/Android project contracts
