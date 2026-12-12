@@ -84,17 +84,19 @@ jobs:
         env:
           RELEASE_VERSION: ${{ inputs.version }}
           KACHD_DEFAULT_SERVER_URL: https://api.kachd.com
+          # Match the static MSVC runtime used by LiveKit’s prebuilt WebRTC library.
+          RUSTFLAGS: -C target-feature=+crt-static
         run: |
           $ErrorActionPreference = 'Stop'
           $metadata = cargo metadata --locked --no-deps --format-version 1 --manifest-path rust/Cargo.toml | ConvertFrom-Json
           if ($LASTEXITCODE -ne 0) { throw 'Could not read the Rust workspace.' }
           $version = ($metadata.packages | Where-Object name -eq 'kachd-desktop').version
           if ($version -ne $env:RELEASE_VERSION) { throw "The desktop crate version is $version." }
-          cargo build --locked --release --manifest-path rust/Cargo.toml --package kachd-desktop
+          cargo build --locked --release --target x86_64-pc-windows-msvc --manifest-path rust/Cargo.toml --package kachd-desktop
           if ($LASTEXITCODE -ne 0) { throw 'The native Windows build failed.' }
           $exe = Join-Path $env:RUNNER_TEMP "Kachd_${version}_x64.exe"
           $archive = Join-Path $env:RUNNER_TEMP "Kachd_${version}_windows_x64.zip"
-          Copy-Item (Join-Path $metadata.target_directory 'release/kachd-desktop.exe') $exe
+          Copy-Item (Join-Path $metadata.target_directory 'x86_64-pc-windows-msvc/release/kachd-desktop.exe') $exe
           Compress-Archive -LiteralPath $exe -DestinationPath $archive -CompressionLevel Optimal
           "sha256=$((Get-FileHash $exe).Hash)" >> $env:GITHUB_OUTPUT
           "archive=$archive" >> $env:GITHUB_OUTPUT
