@@ -24,6 +24,20 @@ For a release that promises notifications, also pass `-PKACHD_REQUIRE_PUSH=true`
 to fail the build if the client configuration is missing. Verify the configured
 project matches the server before uploading.
 
+Check the **signed bundle**, not just the source manifest. From `apps/android`
+with a local `bundletool` executable and `AAB` set to the bundle path:
+
+```sh
+mkdir -p app/build
+bundletool validate --bundle="$AAB"
+bundletool dump manifest --module=base --bundle="$AAB" > app/build/release-manifest.xml
+python3 ../apple/validate_contracts.py --android-release-manifest app/build/release-manifest.xml
+```
+
+The XML check catches changes from manifest merging, including an exported
+projection service or a Firebase provider that starts before consent. It does
+not verify the signing certificate, notification delivery or Play approval.
+
 On a server advertising Android push, use Settings → Notifications → Push notifications.
 Firebase initialization requires opt-in. Consent is bound to the origin, account and session;
 signing out clears it. Android notification permission and the Private alerts channel must

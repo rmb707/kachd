@@ -1,14 +1,39 @@
 #!/usr/bin/env python3
-"""Fail a push-enabled release gate if the exported app cannot register for APNs."""
+"""Check an exported Apple app's push configuration and Mac install permissions."""
 import argparse
 import json
 import plistlib
 from pathlib import Path
+import stat
 import subprocess
+
+
+def check_mac_permissions(app: Path) -> None:
+    # The installer can own these files as root. Reading them as the build
+    # user (or checking os.access) doesn't prove another user can run the app.
+    app = app.resolve(strict=True)
+    pending = [app]
+    while pending:
+        path = pending.pop()
+        mode = path.lstat().st_mode
+        if stat.S_ISLNK(mode):
+            # Framework links have no independent access bits. Check the real
+            # files in the bundle, without traversing aliases or external paths.
+            continue
+        required = stat.S_IROTH
+        if stat.S_ISDIR(mode) or mode & stat.S_IXUSR:
+            required |= stat.S_IXOTH
+        if mode & required != required:
+            raise ValueError(f'Mac package not accessible to all users: {path.relative_to(app)} '
+                             f'({stat.S_IMODE(mode):04o}). Re-archive and export with umask 022.')
+        if stat.S_ISDIR(mode):
+            pending.extend(path.iterdir())
 
 
 def verify(app: Path, topic: str, environment: str) -> dict:
     mac = (app / 'Contents/Info.plist').is_file()
+    if mac:
+        check_mac_permissions(app)
     info = plistlib.loads((app / ('Contents/Info.plist' if mac else 'Info.plist')).read_bytes())
     subprocess.run(['codesign', '--verify', '--strict', str(app)], check=True)
     signing = plistlib.loads(subprocess.check_output(
