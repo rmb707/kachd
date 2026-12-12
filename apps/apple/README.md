@@ -67,6 +67,24 @@ physical device, after a cold start, after a permission change and after logout.
 
 After enrollment, open a private chat and choose **Conversation devices**. A device already in the chat can approve the new device's code for future messages. **Transfer earlier messages** moves readable text separately using an encrypted file (up to 8 MiB) and 24 words. Neither step replaces the other. See [device approval and history](../../rust/crates/kachd-desktop/README.md#approve-a-new-device-for-a-private-conversation) and the [provider-free alert checks](../../docs/qa/KACHD-E2E.md#local-alerts-on-simulators-and-emulators).
 
+### Local encrypted group check (Apple silicon)
+
+Build the Rust framework as above. Start a **disposable** Kachd server with a
+fresh database and open registration on `http://127.0.0.1:18665`. Leave push
+providers disabled. From `apps/apple`, run:
+
+```sh
+python3 Tests/check-group.py --disposable
+```
+
+The check creates three test accounts across five separate native processes.
+It checks admission and encrypted history transfer independently, including
+wrong accounts, tampered inputs, repeated approvals, and restarts. It also
+checks a 104-message group across timeline and export pages, with an incoming
+message during pagination, a reply, and stale read receipts. The test removes
+its temporary device state. Stop the server and discard its database afterward.
+This exercises the app’s C ABI, not the iOS file picker or push delivery.
+
 ## Calls and sharing
 
 On a LiveKit-enabled server, choose **Voice call** or **Video call** from a DM,
