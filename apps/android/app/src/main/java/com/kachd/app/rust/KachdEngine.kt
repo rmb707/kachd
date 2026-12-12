@@ -23,6 +23,7 @@ import kotlinx.serialization.json.*
 import io.livekit.android.LiveKit
 import io.livekit.android.events.RoomEvent
 import io.livekit.android.room.Room
+import io.livekit.android.util.flow
 import io.livekit.android.room.track.RemoteAudioTrack
 import java.io.File
 import java.io.InputStream
@@ -47,6 +48,7 @@ inline fun <reified T> JsonElement.rows(key: String): List<T> {
 
 data class AppState(
     val origin: String = "", val account: BootstrapResponse? = null, val revision: Long = 0,
+    val ongoingCalls: Map<String, DmCallInfo> = emptyMap(),
     val activeCall: DmCallInfo? = null, val voice: ChannelInfo? = null, val error: String? = null,
     val restoring: Boolean = true, val restorePending: Boolean = false, val choosingServer: Boolean = false,
     val audioConnected: Boolean = false, val microphoneOn: Boolean = false, val audioError: String? = null,
@@ -61,8 +63,7 @@ data class AppState(
         get() = activeCall?.takeIf { it.status == "active" }?.let { runCatching { Instant.parse(it.startedAt).toEpochMilli() }.getOrNull() }
             ?: voiceJoinedAt
     val audioTarget: LiveKitTokenRequest?
-        get() = activeCall?.takeIf { it.status == "active" || it.initiatedBy == account?.user?.id }
-            ?.let { LiveKitTokenRequest("dm_call", it.id) } ?: voice?.let { LiveKitTokenRequest("channel", it.id) }
+        get() = CallPolicy.target(activeCall, account?.user?.id) ?: voice?.let { LiveKitTokenRequest("channel", it.id) }
 }
 
 private class SessionRejected : IllegalStateException("Your session has expired. Please sign in again.")
@@ -118,7 +119,12 @@ class KachdEngine(private val app: Application) : AndroidViewModel(app) {
         val user = state.value.account?.user?.id ?: return false
         return !signingOut && Push.bound(tap, state.value.origin, user, token ?: return false)
     }
+    private val currentVideo = MutableStateFlow<CallVideo?>(null)
+    internal val video = currentVideo.asStateFlow()
+    private var callRevision = 0L
+    private var ringCheck: Job? = null
     private var room: Room? = null
+    private var roomTarget: LiveKitTokenRequest? = null
     private var roomEvents: Job? = null
     private val audioLock = Mutex()
     private val voiceLock = Mutex()
@@ -293,19 +299,33 @@ class KachdEngine(private val app: Application) : AndroidViewModel(app) {
         events?.cancel()
         events = viewModelScope.launch {
             var connected = false
+            var recovery: Job? = null
             while (isActive) {
                 try {
-                    if (!connected) { call(Command.ConnectRealtime); connected = true }
+                    if (!connected) {
+                        call(Command.ConnectRealtime)
+                        connected = true
+                        // A slow or unavailable call history must never block the realtime event pump.
+                        if (account.capabilities.dmCalls && account.capabilities.livekitConfigured) {
+                            recovery?.cancel()
+                            recovery = launch { recoverCall() }
+                        }
+                    }
                     val batch = call(Command.DrainRealtimeEvents).rows<JsonObject>("events")
                     if (!mutable.value.realtimeConnected) mutable.update { it.copy(realtimeConnected = true) }
                     batch.forEach { event ->
                         runCatching { event["call"]?.decode<DmCallInfo>() }.getOrNull()?.let { call ->
-                            if (call.status in listOf("active", "ringing")) setCall(call)
-                            else if (mutable.value.activeCall?.id == call.id) setCall(null)
+                            // Even a missed hangup must invalidate an older in-flight history response.
+                            callRevision++
+                            mutable.update { it.copy(ongoingCalls = CallPolicy.updateInvitations(it.ongoingCalls, call, account.user.id)) }
+                            val previous = mutable.value.activeCall
+                            val next = CallPolicy.onEvent(previous, call, account.user.id, mutable.value.voice != null)
+                            if (previous != next) setCall(next)
                         }
                     }
                     if (batch.any { it["type"]?.jsonPrimitive?.content !in listOf("pong", "typing_started", "error") }) refresh()
                 } catch (e: CancellationException) { throw e } catch (_: Exception) {
+                    recovery?.cancel()
                     connected = false
                     mutable.update { it.copy(realtimeConnected = false) }
                 }
@@ -314,42 +334,91 @@ class KachdEngine(private val app: Application) : AndroidViewModel(app) {
         }
     }
 
+    private suspend fun recoverCall() {
+        val revision = callRevision
+        val calls = try {
+            rest("/api/v1/dm-calls").rows<DmCallInfo>("calls")
+        } catch (cancel: CancellationException) { throw cancel }
+        catch (_: Exception) { return } // Optional on older servers. Keep receiving live invites.
+        if (!signingOut && revision == callRevision) {
+            val state = mutable.value
+            val user = state.account?.user?.id ?: return
+            mutable.update { it.copy(ongoingCalls = CallPolicy.invitations(calls, user)) }
+            setCall(CallPolicy.restore(calls, user, state.activeCall?.id, state.voice != null))
+        }
+    }
+
     suspend fun connectAudio(target: LiveKitTokenRequest?) = audioLock.withLock {
+        if (target != mutable.value.audioTarget) return@withLock
+        // Activity recreation must not discard an active projection or reconnect the same identity.
+        if (target != null && roomTarget == target && room != null && mutable.value.audioConnected) return@withLock
         releaseAudio()
         mutable.update { it.copy(audioConnected = false, microphoneOn = false, deafened = false, audioError = null) }
-        if (target == null) return@withLock
+        if (target == null || signingOut) return@withLock
         var next: Room? = null
         try {
             val access = rest("/api/v1/livekit/token", "POST", wire.encodeToString(target)).decode<LiveKitTokenResponse>()
             val connected = LiveKit.create(app)
             next = connected
             connected.connect(access.url, access.token)
+            ensureCurrent(target, connected)
             room = connected
+            roomTarget = target
+            val media = CallVideo(app, viewModelScope, connected,
+                current = { room === connected && mutable.value.audioTarget == target && !signingOut },
+                presenceChanged = {
+                    if (target.roomKind == "channel") action {
+                        audioLock.withLock {
+                            if (room === connected && mutable.value.audioTarget == target && !signingOut)
+                                updateVoiceMute(target.targetId, muted = !mutable.value.microphoneOn)
+                        }
+                    }
+                })
+            currentVideo.value = media
             mutable.update { it.copy(audioConnected = true) }
             roomEvents = viewModelScope.launch {
                 connected.events.events.collect { event ->
+                    if (room !== connected) return@collect
                     if (event is RoomEvent.TrackSubscribed && mutable.value.deafened) {
                         (event.track as? RemoteAudioTrack)?.setVolume(0.0)
                     }
-                    if (event is RoomEvent.Disconnected && room === connected) {
-                        mutable.update { it.copy(audioConnected = false, microphoneOn = false, audioError = "Audio disconnected.") }
-                    }
+                    if (event is RoomEvent.Disconnected) {
+                        releaseAudio()
+                        mutable.update { it.copy(audioConnected = false, microphoneOn = false, audioError = "Call disconnected.") }
+                    } else media.refresh()
                 }
             }
+            media.refresh()
         } catch (e: CancellationException) {
-            next?.release()
+            if (room === next) releaseAudio() else next?.release()
             throw e
         } catch (e: Exception) {
-            next?.release()
-            mutable.update { it.copy(audioError = e.localizedMessage ?: "Couldn’t connect audio.") }
+            if (room === next) releaseAudio() else next?.release()
+            mutable.update { it.copy(audioConnected = false, audioError = "Couldn’t connect to this call.") }
         }
+    }
+
+    private suspend fun ensureCurrent(target: LiveKitTokenRequest, connected: Room) {
+        currentCoroutineContext().ensureActive()
+        if (signingOut || mutable.value.audioTarget != target) throw CancellationException()
+        // Signaling can return before ICE is ready. Observe the state rather than losing that transition.
+        val ready = withTimeoutOrNull(20_000) {
+            connected::state.flow.first { it == Room.State.CONNECTED || it == Room.State.DISCONNECTED }
+        }
+        check(ready == Room.State.CONNECTED)
+        if (signingOut || mutable.value.audioTarget != target) throw CancellationException()
     }
 
     private fun releaseAudio() {
         roomEvents?.cancel()
         roomEvents = null
-        room?.let { it.disconnect(); it.release() }
+        val previous = room
         room = null
+        roomTarget = null
+        currentVideo.value?.close()
+        currentVideo.value = null
+        previous?.let { try { it.disconnect() } finally { it.release() } }
+        mutable.update { it.copy(audioConnected = false, microphoneOn = false) }
     }
 
     override fun onCleared() {
@@ -357,49 +426,56 @@ class KachdEngine(private val app: Application) : AndroidViewModel(app) {
         super.onCleared()
     }
 
-    suspend fun setMicrophone(enabled: Boolean) = audioLock.withLock {
+    internal suspend fun setMicrophone(session: CallVideo, enabled: Boolean) = audioLock.withLock {
+        if (session !== video.value || (enabled && mutable.value.deafened)) return@withLock
         val connected = room ?: return@withLock
         val target = mutable.value.audioTarget
         check(connected.localParticipant.setMicrophoneEnabled(enabled)) { "Couldn’t change microphone access." }
+        if (room !== connected) return@withLock
         try {
             if (target?.roomKind == "channel") updateVoiceMute(target.targetId, !enabled)
         } catch (e: Exception) {
-            if (enabled) connected.localParticipant.setMicrophoneEnabled(false)
-            mutable.update { it.copy(microphoneOn = false) }
+            if (room === connected) {
+                if (enabled) connected.localParticipant.setMicrophoneEnabled(false)
+                mutable.update { it.copy(microphoneOn = false) }
+            }
             throw e
         }
-        mutable.update { it.copy(microphoneOn = enabled) }
+        if (room === connected) mutable.update { it.copy(microphoneOn = enabled) }
     }
 
     private suspend fun updateVoiceMute(id: String, muted: Boolean) {
         rest("/api/v1/voice/$id/join", "POST",
-            wire.encodeToString(VoiceJoinRequest(muted = muted, deafened = mutable.value.deafened)))
+            wire.encodeToString(VoiceJoinRequest(muted = muted, deafened = mutable.value.deafened,
+                videoEnabled = roomTarget == LiveKitTokenRequest("channel", id) && video.value?.state?.value?.broadcasting == true)))
     }
 
     /** Deafen silences every remote audio track locally, mutes the microphone and reports the state to voice channels. */
-    suspend fun setDeafened(enabled: Boolean) = audioLock.withLock {
-        val connected = room
-        if (connected != null) {
-            connected.remoteParticipants.values.forEach { participant ->
-                participant.audioTrackPublications.forEach { (_, track) ->
-                    (track as? RemoteAudioTrack)?.setVolume(if (enabled) 0.0 else 1.0)
-                }
+    internal suspend fun setDeafened(session: CallVideo, enabled: Boolean) = audioLock.withLock {
+        if (session !== video.value) return@withLock
+        val connected = room ?: return@withLock
+        if (enabled && mutable.value.microphoneOn) {
+            check(connected.localParticipant.setMicrophoneEnabled(false)) { "Couldn’t mute the microphone." }
+            if (room !== connected) return@withLock
+        }
+        connected.remoteParticipants.values.forEach { participant ->
+            participant.audioTrackPublications.forEach { (_, track) ->
+                (track as? RemoteAudioTrack)?.setVolume(if (enabled) 0.0 else 1.0)
             }
-            if (enabled && mutable.value.microphoneOn) connected.localParticipant.setMicrophoneEnabled(false)
         }
         mutable.update { it.copy(deafened = enabled, microphoneOn = if (enabled) false else it.microphoneOn) }
         val target = mutable.value.audioTarget
         if (target?.roomKind == "channel") {
-            rest("/api/v1/voice/${target.targetId}/join", "POST", wire.encodeToString(
-                VoiceJoinRequest(muted = !mutable.value.microphoneOn, deafened = enabled)))
+            updateVoiceMute(target.targetId, muted = !mutable.value.microphoneOn)
         }
     }
 
     suspend fun toggleVoiceChannel(channel: ChannelInfo) = voiceLock.withLock {
         val previous = mutable.value.voice
+        check(mutable.value.activeCall == null || previous?.id == channel.id) { "End your current call first." }
         if (previous != null) {
-            mutate(Command.LeaveVoiceChannel(previous.id))
             setVoice(null)
+            mutate(Command.LeaveVoiceChannel(previous.id))
         }
         if (previous?.id != channel.id) {
             updateVoiceMute(channel.id, muted = true)
@@ -413,14 +489,59 @@ class KachdEngine(private val app: Application) : AndroidViewModel(app) {
         mutable.update { it.copy(account = account) }
     }
 
-    fun setCall(call: DmCallInfo?) { mutable.update { it.copy(activeCall = call) } }
-    fun setVoice(channel: ChannelInfo?) {
+    suspend fun joinOngoingCall(invite: DmCallInfo) = voiceLock.withLock {
+        val state = mutable.value
+        val user = state.account?.user?.id ?: return@withLock
+        check(state.activeCall == null && state.voice == null && !signingOut) { "Leave the current call or voice channel first." }
+        check(state.ongoingCalls[invite.conversationId]?.id == invite.id) { "This call is no longer available." }
+        val result = call(Command.AcceptDmCall(invite.id))
+        val joined = ((result as? JsonObject)?.get("activeCall") ?: result).decode<DmCallInfo>()
+        val now = mutable.value
+        // The realtime answer can arrive first. A hangup or a different room wins over this response.
+        if (now.activeCall?.id == invite.id) return@withLock
+        if (signingOut || now.activeCall != null || now.voice != null || now.ongoingCalls[invite.conversationId]?.id != invite.id)
+            throw CancellationException()
+        check(joined.id == invite.id && joined.conversationId == invite.conversationId &&
+            joined.status == "active" && user in joined.participantIds) { "Couldn’t join this call." }
+        mutable.update { it.copy(ongoingCalls = it.ongoingCalls - invite.conversationId) }
+        setCall(joined)
+    }
+
+    fun setCall(call: DmCallInfo?) {
+        if (mutable.value.activeCall != call) {
+            ringCheck?.cancel()
+            ringCheck = null
+            if (call?.status == "ringing") ringCheck = viewModelScope.launch {
+                delay(CallPolicy.ringCheckDelay(call))
+                // Reconcile only this call. A late answer or hangup always wins over the read.
+                val latest = try {
+                    rest("/api/v1/dm-calls").rows<DmCallInfo>("calls").firstOrNull { it.id == call.id }
+                } catch (cancel: CancellationException) { throw cancel }
+                catch (_: Exception) { null }
+                val state = mutable.value
+                val user = state.account?.user?.id ?: return@launch
+                if (!signingOut && state.activeCall == call) {
+                    ringCheck = null
+                    if (latest != null) mutable.update { it.copy(ongoingCalls = CallPolicy.updateInvitations(it.ongoingCalls, latest, user)) }
+                    setCall(latest?.takeIf { it.status == "active" && user in it.participantIds && state.voice == null })
+                }
+            }
+        }
+        callRevision++
+        mutable.update { it.copy(activeCall = call) }
+        if (roomTarget != mutable.value.audioTarget) releaseAudio()
+    }
+    private fun setVoice(channel: ChannelInfo?) {
         mutable.update { it.copy(voice = channel, voiceJoinedAt = channel?.let { _ -> System.currentTimeMillis() }) }
+        if (roomTarget != mutable.value.audioTarget) releaseAudio()
     }
 
     suspend fun signOut(chooseServer: Boolean = false) {
         val base = mutable.value.origin
         signingOut = true
+        ringCheck?.cancel()
+        ringCheck = null
+        releaseAudio()
         pushTap.value = null
         val account = mutable.value.account
         val session = token
@@ -465,9 +586,9 @@ class KachdEngine(private val app: Application) : AndroidViewModel(app) {
             try {
                 connection.instanceFollowRedirects = false
                 connection.requestMethod = method
-                val push = path.startsWith("/api/v1/push/")
-                connection.connectTimeout = if (push) 4000 else 15000
-                connection.readTimeout = if (push) 5000 else 30000
+                val shortRequest = path.startsWith("/api/v1/push/") || path == "/api/v1/dm-calls"
+                connection.connectTimeout = if (shortRequest) 4000 else 15000
+                connection.readTimeout = if (shortRequest) 5000 else 30000
                 credential?.let { connection.setRequestProperty("Authorization", "Bearer $it") }
                 body?.let {
                     connection.doOutput = true

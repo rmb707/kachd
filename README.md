@@ -20,7 +20,7 @@
 - **True native apps, zero WebView bloat:** SwiftUI on iOS/iPadOS/macOS, Jetpack Compose on Android, and native `eframe`/egui Rust on Windows & Linux — all powered by one shared Rust engine (`kachd-client`).
 - **Point any app at any server:** Connect to managed Kachd or your own self-hosted **[`kachd-server`](https://github.com/rmb707/kachd-server)** with strict per-origin session, Keychain/Keystore, and MLS state isolation.
 - **Honest encryption boundaries:** Private 1:1 and group DMs run on OpenMLS (`openmls-v1`); community channels stay server-hosted for moderation, search, pins, polls, threads, and Vault file sharing.
-- **[Rust desktop calls and screen sharing](rust/crates/kachd-desktop/README.md#calls-and-screen-sharing):** LiveKit voice channels and DM calls with separate camera and screen tracks. Requires a media-enabled server; calls are not OpenMLS-encrypted messages.
+- **Calls and screen sharing:** The [Apple](apps/apple/README.md#calls-and-sharing), [Android](apps/android/README.md#calls-and-sharing) and [Rust desktop](rust/crates/kachd-desktop/README.md#calls-and-screen-sharing) clients support LiveKit voice channels and DM calls with independent camera and screen controls. These features require a media-enabled server and are separate from OpenMLS messages. Store builds may lag behind this source.
 - **[Move private conversations](rust/crates/kachd-desktop/README.md#approve-a-new-device-for-a-private-conversation):** Approve a new device for future messages and transfer earlier readable text separately. This requires an existing device.
 - **Obsidian Craft v2.0 ([`DESIGN.md`](DESIGN.md)):** One unified dark architectural design system across every screen and platform.
 

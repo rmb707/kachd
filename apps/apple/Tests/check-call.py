@@ -47,12 +47,37 @@ def reject(request, session, status):
     raise RuntimeError('An unauthorized media join succeeded')
 
 
+def group_states(caller, peer, member):
+    """Record real call snapshots for a late join. Do not pass session tokens to the app."""
+    group = post('groups', {'name': 'Call QA', 'memberUserIds': [peer['user']['id'], member['user']['id']]}, caller['token'])
+    ring = post('dm-calls', {'conversationId': group['id'], 'video': True}, caller['token'])
+    path = 'dm-calls/' + ring['id']
+    try:
+        first = post(path + '/accept', {}, peer['token'])
+        request = Request(API + 'dm-calls', headers={'Authorization': 'Bearer ' + member['token']})
+        with http.open(request, timeout=8) as response:
+            history = json.load(response)['data']
+        if first not in history or member['user']['id'] in first['participantIds']:
+            raise RuntimeError('Expected a visible ongoing call without joining')
+        joined = post(path + '/accept', {}, member['token'])
+        if len(joined['participantIds']) != 3 or member['user']['id'] not in joined['participantIds']:
+            raise RuntimeError('Expected explicit late join to add one member')
+        repeat = post(path + '/accept', {}, member['token'])
+        if repeat != joined:
+            raise RuntimeError('Duplicate answer changed group membership')
+        print('PASS group history, late join and idempotent answer', flush=True)
+    finally:
+        ended = post(path + '/end', {}, caller['token'])
+    return {'user': member['user']['id'], 'ring': ring, 'others': first, 'joined': joined, 'ended': ended}
+
+
 def run(relay):
     binary = TARGET / 'KachdMediaCheck'
     if not binary.is_file():
         raise RuntimeError('Build the Apple call check first')
     output = Path(tempfile.mkdtemp(prefix='frames-', dir=TARGET))
     caller, peer, other = register(), register(), register()
+    group = group_states(caller, peer, other)
     conversation = post('conversations', {'peerUserId': peer['user']['id']}, caller['token'])
     call = post('dm-calls', {'conversationId': conversation['id'], 'video': True}, caller['token'])
     path = 'dm-calls/' + call['id']
@@ -65,13 +90,13 @@ def run(relay):
         grants = [post('livekit/token', request, account['token']) for account in (caller, peer)]
         if any(item['url'] != 'ws://127.0.0.1:18780' or item['roomName'] != call['roomName'] for item in grants):
             raise RuntimeError('Unexpected media origin or room')
-        inputs = [item['token'] for item in grants]
+        inputs = {'grants': [item['token'] for item in grants], 'group': group}
         if relay:
             import sys
             password = sys.stdin.readline().strip()
             if not password:
                 raise RuntimeError('Relay mode needs a disposable local TURN password on stdin')
-            inputs.append(password)
+            inputs['password'] = password
         mode = 'relay' if relay else 'direct'
         result = subprocess.run([binary, mode, output], text=True, input=json.dumps(inputs),
                                 capture_output=True, timeout=100, check=False)

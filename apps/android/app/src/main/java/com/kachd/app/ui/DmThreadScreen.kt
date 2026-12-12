@@ -59,12 +59,45 @@ import kotlinx.serialization.json.*
     ThreadTopBar(back, conversation.title(me), subtitle,
         badge = if (conversation.isPrivate) ({ EncryptionBadge("OpenMLS E2EE") }) else null) {
         if (conversation.isPrivate && showDevices != null) IconAction("Conversation devices", Icons.Rounded.Devices, onClick = showDevices)
-        if (capabilities?.dmCalls == true && capabilities.livekitConfigured) IconAction("Start call", Icons.Rounded.Call) {
-            haptics.performHapticFeedback(HapticFeedbackType.Confirm)
-            engine.action {
-                val result = engine.call(Command.StartDmCall(conversation.id, false))
-                engine.setCall(((result as? JsonObject)?.get("activeCall") ?: result).decode<DmCallInfo>())
-                openCall()
+        if (capabilities?.dmCalls == true && capabilities.livekitConfigured && LocalState.current.activeCall == null) Box {
+            var choosing by remember { mutableStateOf(false) }
+            var starting by remember { mutableStateOf(false) }
+            val ongoing = LocalState.current.ongoingCalls[conversation.id]?.takeIf { conversation.kind == "group" }
+            IconAction(if (ongoing == null) "Start call" else "Join ongoing call", Icons.Rounded.Call,
+                tint = if (ongoing == null) InkSecondary else StatusOnline, enabled = !starting) { choosing = true }
+            DropdownMenu(choosing, { choosing = false }, containerColor = Surface3, shape = ShapeLg) {
+                if (ongoing != null) {
+                    DropdownMenuItem(text = { Text("Join ongoing call") }, leadingIcon = { Icon(Icons.Rounded.Call, null) },
+                        onClick = {
+                            choosing = false
+                            if (!starting) {
+                                starting = true
+                                engine.action {
+                                    try { engine.joinOngoingCall(ongoing); openCall() }
+                                    finally { starting = false }
+                                }
+                            }
+                        })
+                } else listOf(false, true).forEach { video ->
+                    DropdownMenuItem(text = { Text(if (video) "Video call" else "Voice call") },
+                        leadingIcon = { Icon(if (video) Icons.Rounded.Videocam else Icons.Rounded.Call, null) },
+                        onClick = {
+                            choosing = false
+                            if (engine.state.value.voice != null) {
+                                engine.showError(IllegalStateException("Leave the voice channel before starting a call."))
+                            } else if (!starting && engine.state.value.activeCall == null) {
+                                starting = true
+                                haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+                                engine.action {
+                                    try {
+                                        val result = engine.call(Command.StartDmCall(conversation.id, video))
+                                        engine.setCall(((result as? JsonObject)?.get("activeCall") ?: result).decode<DmCallInfo>())
+                                        openCall()
+                                    } finally { starting = false }
+                                }
+                            }
+                        })
+                }
             }
         }
         if (manage != null) IconAction("Manage group", Icons.Rounded.Group, onClick = manage)

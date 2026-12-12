@@ -27,6 +27,14 @@ private val ObsidianBar = AndroidColor.rgb(0x08, 0x09, 0x0B)
 class MainActivity : ComponentActivity() {
     private val engine by viewModels<KachdEngine>()
     override fun onCreate(savedInstanceState: Bundle?) {
+        // Android's single-app picker can launch another copy of the selected launcher in our task.
+        // Return to the original owner before creating a second engine. singleTask would instead
+        // clear the picker itself and cancel the user's projection result.
+        if (!isTaskRoot && intent.action == Intent.ACTION_MAIN && intent.hasCategory(Intent.CATEGORY_LAUNCHER)) {
+            super.onCreate(savedInstanceState)
+            finish()
+            return
+        }
         // One system splash (Android 12+ API, backported) held until the saved session restores: no double splash.
         installSplashScreen().setKeepOnScreenCondition { engine.state.value.restoring }
         super.onCreate(savedInstanceState)
@@ -75,9 +83,15 @@ class MainActivity : ComponentActivity() {
         handlePush(intent)
     }
 
+    override fun onStop() {
+        // A background app must never silently resume the camera. Screen projection has its own system control.
+        if (!isFinishing && !isChangingConfigurations) engine.video.value?.stopCamera()
+        super.onStop()
+    }
+
     override fun onResume() {
         super.onResume()
-        engine.syncPush()
+        if (!isFinishing) engine.syncPush()
     }
 
     private fun handlePush(intent: Intent) {

@@ -229,6 +229,7 @@ struct MainShellView: View {
                     Button("Accept") {
                         engine.perform {
                             let result = try await engine.call(.acceptDmCall(callId: current.id))
+                            guard engine.activeCall?.id == current.id else { return }
                             engine.activeCall = try (result["activeCall"] ?? result).decode()
                             callFeedback += 1
                         }
@@ -255,7 +256,7 @@ struct MainShellView: View {
         if engine.audioConnected {
             CallVideoView(video: engine.video)
             Button(engine.microphoneOn ? "Mute microphone" : "Enable microphone", action: toggleMic)
-                .buttonStyle(KachdButtonStyle(.primary)).disabled(changingMicrophone || changingDeafen)
+                .buttonStyle(KachdButtonStyle(.primary)).disabled(engine.deafened || changingMicrophone || changingDeafen)
             Button(engine.deafened ? "Undeafen" : "Deafen", action: toggleDeafen)
                 .buttonStyle(KachdButtonStyle(.secondary)).disabled(changingMicrophone || changingDeafen)
         } else if let error = engine.audioError {
@@ -308,7 +309,7 @@ struct MainShellView: View {
     }
 
     private func toggleMic() {
-        guard !changingMicrophone else { return }
+        guard !engine.deafened, !changingMicrophone, !changingDeafen else { return }
         changingMicrophone = true
         engine.perform {
             defer { changingMicrophone = false }
@@ -843,7 +844,7 @@ struct MainShellView: View {
                         let mic = engine.microphoneOn ? "Mute microphone" : "Enable microphone"
                         Button(action: toggleMic) {
                             Label(mic, systemImage: engine.microphoneOn ? "mic" : "mic.slash").labelStyle(.iconOnly)
-                        }.buttonStyle(KachdButtonStyle(.ghost, iconOnly: true)).disabled(changingMicrophone).help(mic)
+                        }.buttonStyle(KachdButtonStyle(.ghost, iconOnly: true)).disabled(engine.deafened || changingMicrophone || changingDeafen).help(mic)
                     }
                     if incomingCall {
                         Button { call = true } label: { Label("Accept", systemImage: "phone.arrow.down.left").labelStyle(.iconOnly) }

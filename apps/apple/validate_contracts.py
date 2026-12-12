@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate both native projects. Pass --android to also compile Kotlin and run Android lint."""
+"""Validate both native projects. Pass --android to also compile Kotlin and run Android tests and lint."""
 import argparse
 import hashlib
 import json
@@ -216,8 +216,19 @@ def check_apple_copy():
 def check_android():
     manifest = ET.parse(ANDROID / "app/src/main/AndroidManifest.xml")
     ns = "{http://schemas.android.com/apk/res/android}"
-    permissions = {p.get(ns + "name") for p in manifest.findall("uses-permission")}
-    require({"android.permission.INTERNET", "android.permission.POST_NOTIFICATIONS"} <= permissions, "Missing permission")
+    permissions = {p.get(ns + "name") for p in manifest.findall("uses-permission")
+                   if p.get("{http://schemas.android.com/tools}node") != "remove"}
+    require({
+        "android.permission.INTERNET",
+        "android.permission.POST_NOTIFICATIONS",
+        "android.permission.RECORD_AUDIO",
+        "android.permission.CAMERA",
+        "android.permission.FOREGROUND_SERVICE",
+        "android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION",
+    } <= permissions, "Missing notification or media permission")
+    features = {f.get(ns + "name"): f.get(ns + "required") for f in manifest.findall("uses-feature")}
+    require(all(features.get("android.hardware." + name) == "false" for name in ("camera", "camera.autofocus", "microphone")),
+            "Camera and microphone hardware must remain optional")
     require('applicationId = "com.kachd.app"' in (ANDROID / "app/build.gradle.kts").read_text() and
             any(e.get(ns + "scheme") == "${applicationId}.auth" and e.get(ns + "host") == "callback"
                 for e in manifest.findall(".//data")), "Callback must be scoped to the installed application ID")
@@ -233,6 +244,12 @@ def check_android():
                 any(a.get(ns + "name") == "com.google.firebase.MESSAGING_EVENT"
                     for a in s.findall("intent-filter/action")) for s in manifest.findall("application/service")),
             "Missing private Firebase message service")
+    require(any(s.get(ns + "name") == "io.livekit.android.room.track.screencapture.ScreenCaptureService" and
+                s.get("{http://schemas.android.com/tools}node") != "remove" and
+                s.get(ns + "exported") == "false" and s.get(ns + "stopWithTask") == "true" and
+                s.get(ns + "foregroundServiceType") == "mediaProjection"
+                for s in manifest.findall("application/service")),
+            "Missing private projection service with stopWithTask")
     for f in (ANDROID / "app/src/main/res").rglob("*.xml"):
         ET.parse(f)
     for file in KOTLIN.rglob("*.kt"):
@@ -243,12 +260,12 @@ def check_android():
     require("gradle-8.11.1-bin.zip" in (ANDROID / "gradle/wrapper/gradle-wrapper.properties").read_text(), "Incorrect wrapper")
     with zipfile.ZipFile(ANDROID / "gradle/wrapper/gradle-wrapper.jar") as jar:
         require("org/gradle/wrapper/GradleWrapperMain.class" in jar.namelist(), "Invalid Gradle wrapper")
-    print("Android: FID registration, consent, message service, manifest, resources, source packages and Gradle wrapper validated")
+    print("Android: FID registration, consent, private push and projection services, optional hardware, resources, source packages and Gradle wrapper validated")
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--android", action="store_true", help="Require JDK 17 and Android SDK 35; compile and lint")
+    parser.add_argument("--android", action="store_true", help="Require JDK 17 and Android SDK 36; compile, test and lint")
     args = parser.parse_args()
     commands, models = schema()
     rust_names = re.findall(r"^    ([A-Z]\w+)(?:,| \{)$", (RUST / "ffi.rs").read_text().split("pub enum FfiCommand {")[1].split("\n}")[0], re.M)
@@ -275,7 +292,7 @@ def main():
         print("Swift syntax: iOS and macOS passed")
     if args.android:
         wrapper = "gradlew.bat" if sys.platform == "win32" else "gradlew"
-        subprocess.run([str(ANDROID / wrapper), ":app:compileDebugKotlin", ":app:lintDebug"], cwd=ANDROID, check=True)
+        subprocess.run([str(ANDROID / wrapper), ":app:compileDebugKotlin", ":app:testDebugUnitTest", ":app:lintDebug"], cwd=ANDROID, check=True)
     print("Contracts passed.")
 
 

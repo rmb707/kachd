@@ -189,11 +189,24 @@ private struct DmThreadContent: View {
             } label: { Label("Conversation Actions", systemImage: "ellipsis.circle").labelStyle(.iconOnly) }
         }
         if engine.bootstrap?.capabilities.dmCalls == true, engine.bootstrap?.capabilities.livekitConfigured == true {
-            Menu {
-                Button("Voice call", systemImage: "phone") { startCall(video: false) }
-                Button("Video call", systemImage: "video") { startCall(video: true) }
-            } label: { Label("Start call", systemImage: "phone").labelStyle(.iconOnly) }
-                .disabled(engine.activeCall != nil || startingCall).help("Start call")
+            if conversation.kind == "group", let invite = engine.ongoingCalls[conversation.id] {
+                Button {
+                    guard !startingCall else { return }
+                    startingCall = true
+                    engine.perform {
+                        defer { startingCall = false }
+                        try await engine.joinOngoingCall(invite)
+                    }
+                } label: { Label("Join ongoing call", systemImage: "phone.fill").labelStyle(.iconOnly) }
+                    .buttonStyle(KachdButtonStyle(.ghost, iconOnly: true))
+                    .disabled(engine.activeCall != nil || startingCall).help("Join ongoing call")
+            } else {
+                Menu {
+                    Button("Voice call", systemImage: "phone") { startCall(video: false) }
+                    Button("Video call", systemImage: "video") { startCall(video: true) }
+                } label: { Label("Start call", systemImage: "phone").labelStyle(.iconOnly) }
+                    .disabled(engine.activeCall != nil || startingCall).help("Start call")
+            }
         }
         if conversation.kind == "group" {
             Button { managing = true } label: { Label("Manage group", systemImage: "person.2").labelStyle(.iconOnly) }
@@ -204,6 +217,7 @@ private struct DmThreadContent: View {
     @State private var startingCall = false
     private func startCall(video: Bool) {
         guard !startingCall, engine.activeCall == nil else { return }
+        guard engine.voiceChannel == nil else { engine.error = "Leave the voice channel before starting a call."; return }
         startingCall = true
         engine.perform {
             defer { startingCall = false }

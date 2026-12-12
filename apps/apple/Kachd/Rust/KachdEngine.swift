@@ -102,6 +102,37 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate {
                     newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) { completionHandler(nil) }
 }
 
+/// Call updates reach every chat member. Only an answer by this account makes an active room joinable.
+enum CallPolicy {
+    // The server expires unanswered calls on read, without a guaranteed realtime event.
+    @MainActor static func ringCheckDelay(_ call: DmCallInfo, now: Date = .now) -> TimeInterval {
+        guard let start = messageDate(call.startedAt) else { return 61 }
+        return min(61, max(1, start.timeIntervalSince(now) + 61))
+    }
+
+    // An ongoing group call belongs in its chat, not in the media connection state.
+    static func updateInvitations(_ invitations: inout [String: DmCallInfo], call: DmCallInfo, user: String) {
+        if call.status == "active", call.initiatedBy != user, !call.participantIds.contains(user) {
+            invitations[call.conversationId] = call
+        } else if call.status != "ringing", invitations[call.conversationId]?.id == call.id {
+            invitations.removeValue(forKey: call.conversationId)
+        }
+    }
+
+    static func restore(_ calls: [DmCallInfo], user: String, currentID: String?, inVoice: Bool) -> DmCallInfo? {
+        guard !inVoice else { return nil }
+        func joined(_ call: DmCallInfo) -> Bool { call.status == "active" && call.participantIds.contains(user) }
+        return calls.first { $0.id == currentID && (joined($0) || $0.status == "ringing") }
+            ?? calls.first(where: joined) ?? calls.first { $0.status == "ringing" }
+    }
+
+    static func onEvent(_ update: DmCallInfo, current: DmCallInfo?, user: String, inVoice: Bool) -> DmCallInfo? {
+        if inVoice || (current != nil && current?.id != update.id) { return current }
+        if update.status == "ringing" { return current?.status == "active" ? current : update }
+        return update.status == "active" && update.participantIds.contains(user) ? update : nil
+    }
+}
+
 @MainActor
 final class KachdEngine: ObservableObject {
     @Published var bootstrap: BootstrapResponse?
@@ -115,7 +146,15 @@ final class KachdEngine: ObservableObject {
     @Published private(set) var voiceFeedback = 0
     @Published private(set) var deafened = false
     @Published var revision = 0
-    @Published var activeCall: DmCallInfo?
+    @Published var activeCall: DmCallInfo? {
+        didSet {
+            callRevision &+= 1
+            if oldValue != activeCall { checkRingExpiry() }
+        }
+    }
+    private var ringCheck: Task<Void, Never>?
+    @Published private(set) var ongoingCalls: [String: DmCallInfo] = [:]
+    private var callRevision: UInt64 = 0
     @Published var voiceChannel: ChannelInfo?
     @Published private(set) var audioConnected = false
     @Published private(set) var microphoneOn = false
@@ -185,7 +224,8 @@ final class KachdEngine: ObservableObject {
     }
 
     var audioTarget: AudioTarget? {
-        if let call = activeCall, call.status == "active" || call.initiatedBy == bootstrap?.user.id {
+        if let call = activeCall, let user = bootstrap?.user.id,
+           (call.status == "active" && call.participantIds.contains(user)) || (call.status == "ringing" && call.initiatedBy == user) {
             return .call(call.id)
         }
         return voiceChannel.map { .channel($0.id) }
@@ -228,10 +268,11 @@ final class KachdEngine: ObservableObject {
 
     func setMicrophone(_ enabled: Bool) async throws {
         guard let room else { return }
+        if enabled && deafened { throw ClientFailure("Undeafen before turning on your microphone.") }
         if enabled, !(await AVCaptureDevice.requestAccess(for: .audio)) {
             throw ClientFailure("Allow microphone access in system settings to speak.")
         }
-        guard self.room === room, let target = audioTarget, !Task.isCancelled else { return }
+        guard self.room === room, let target = audioTarget, !Task.isCancelled, !enabled || !deafened else { return }
         try await room.localParticipant.setMicrophone(enabled: enabled)
         guard self.room === room else { return }
         if case let .channel(id) = target {
@@ -245,8 +286,24 @@ final class KachdEngine: ObservableObject {
         if self.room === room { microphoneOn = enabled }
     }
 
+    func joinOngoingCall(_ invite: DmCallInfo) async throws {
+        guard let user = bootstrap?.user.id, activeCall == nil, voiceChannel == nil else {
+            throw ClientFailure("Leave the current call or voice channel first.")
+        }
+        guard ongoingCalls[invite.conversationId]?.id == invite.id else { throw ClientFailure("This call is no longer available.") }
+        let result = try await call(.acceptDmCall(callId: invite.id))
+        let joined: DmCallInfo = try (result["activeCall"] ?? result).decode()
+        // The realtime answer may have arrived first. Never revive an ended or superseded room.
+        guard activeCall == nil, voiceChannel == nil, ongoingCalls[invite.conversationId]?.id == invite.id else { return }
+        guard joined.id == invite.id, joined.conversationId == invite.conversationId,
+              joined.status == "active", joined.participantIds.contains(user) else { throw ClientFailure("Couldn’t join this call.") }
+        ongoingCalls.removeValue(forKey: invite.conversationId)
+        activeCall = joined
+    }
+
     func toggleVoiceChannel(_ channel: ChannelInfo) async throws {
         let wasJoined = voiceChannel?.id == channel.id
+        guard activeCall == nil || wasJoined else { throw ClientFailure("End your current call first.") }
         if let previous = voiceChannel {
             voiceChannel = nil
             if audioTarget == nil { await connectAudio(nil) }
@@ -261,6 +318,10 @@ final class KachdEngine: ObservableObject {
 
     func setDeafened(_ enabled: Bool) async throws {
         guard let room, let target = audioTarget else { return }
+        if enabled && microphoneOn {
+            try await setMicrophone(false)
+            guard self.room === room, audioTarget == target else { return }
+        }
         let previous = deafened
         deafened = enabled
         applyDeafen(to: room)
@@ -478,6 +539,7 @@ final class KachdEngine: ObservableObject {
         realtimeConnected = false
         token = nil
         bootstrap = nil
+        ongoingCalls.removeAll()
         voiceChannel = nil
         activeCall = nil
         generation = UUID()
@@ -510,6 +572,8 @@ final class KachdEngine: ObservableObject {
         polling = Task {
             var lastPing = Date.distantPast
             var lastReply = Date.distantPast
+            var recovery: Task<Void, Never>?
+            defer { recovery?.cancel() }
             var heartbeat: Int64 = 0
             while !Task.isCancelled {
                 do {
@@ -536,17 +600,18 @@ final class KachdEngine: ObservableObject {
                     let connected = now.timeIntervalSince(lastReply) < 8
                     if realtimeConnected != connected {
                         realtimeConnected = connected
-                        if connected && account.capabilities.dmCalls {
-                            let calls: [DmCallInfo]? = try? await rest("/api/v1/dm-calls").rows("calls")
-                            if let calls, !Task.isCancelled {
-                                activeCall = calls.first { $0.status == "active" || $0.status == "ringing" }
-                            }
+                        recovery?.cancel()
+                        if connected && account.capabilities.dmCalls && account.capabilities.livekitConfigured {
+                            // Call history is optional. Slow history must not stall the realtime pump.
+                            recovery = Task { await self.recoverCalls(user: account.user.id) }
                         }
                     }
                     for event in events {
                         if let item = event["call"], let call = try? item.decode(DmCallInfo.self) {
-                            if ["active", "ringing"].contains(call.status) { activeCall = call }
-                            else if activeCall?.id == call.id { activeCall = nil }
+                            callRevision &+= 1
+                            CallPolicy.updateInvitations(&ongoingCalls, call: call, user: account.user.id)
+                            let next = CallPolicy.onEvent(call, current: activeCall, user: account.user.id, inVoice: voiceChannel != nil)
+                            if next != activeCall { activeCall = next }
                         }
                     }
                     if events.contains(where: { event in
@@ -555,6 +620,7 @@ final class KachdEngine: ObservableObject {
                     }) { revision += 1 }
                 } catch is CancellationError { return }
                 catch {
+                    recovery?.cancel()
                     lastReply = .distantPast
                     if realtimeConnected { realtimeConnected = false }
                 }
@@ -563,9 +629,41 @@ final class KachdEngine: ObservableObject {
         }
     }
 
+    private func checkRingExpiry() {
+        ringCheck?.cancel()
+        ringCheck = nil
+        guard let ring = activeCall, ring.status == "ringing", let user = bootstrap?.user.id else { return }
+        ringCheck = Task { [weak self] in
+            do { try await Task.sleep(for: .seconds(CallPolicy.ringCheckDelay(ring))) } catch { return }
+            guard let self, !Task.isCancelled, activeCall == ring else { return }
+            let calls: [DmCallInfo]? = try? await rest("/api/v1/dm-calls").rows("calls")
+            // A late answer or hangup always wins over the read. Don't auto-switch to another room.
+            guard !Task.isCancelled, activeCall == ring, bootstrap?.user.id == user else { return }
+            ringCheck = nil
+            let latest = calls?.first { $0.id == ring.id }
+            if let latest { CallPolicy.updateInvitations(&ongoingCalls, call: latest, user: user) }
+            if let latest, latest.status == "active", latest.participantIds.contains(user), voiceChannel == nil {
+                activeCall = latest
+            } else { activeCall = nil }
+        }
+    }
+
+    private func recoverCalls(user: String) async {
+        let revision = callRevision
+        guard let calls: [DmCallInfo] = try? await rest("/api/v1/dm-calls").rows("calls"),
+              !Task.isCancelled, realtimeConnected, bootstrap?.user.id == user, revision == callRevision else { return }
+        var invitations: [String: DmCallInfo] = [:]
+        for call in calls where call.status == "active" {
+            CallPolicy.updateInvitations(&invitations, call: call, user: user)
+        }
+        ongoingCalls = invitations
+        activeCall = CallPolicy.restore(calls, user: user, currentID: activeCall?.id, inVoice: voiceChannel != nil)
+    }
+
     func signOut(chooseServer: Bool = false) async throws {
         NativePush.shared.forget()
         polling?.cancel()
+        ringCheck?.cancel()
         realtimeConnected = false
         await connectAudio(nil)
         if let voiceChannel { _ = try? await call(.leaveVoiceChannel(channelId: voiceChannel.id)) }
@@ -579,6 +677,7 @@ final class KachdEngine: ObservableObject {
         await bridge.reset(generation)
         choosingServer = chooseServer
         token = nil; bootstrap = nil; activeCall = nil; voiceChannel = nil
+        ongoingCalls.removeAll()
         if revocationFailed { error = "You signed out on this device. The server could not confirm session revocation." }
     }
 
@@ -591,6 +690,7 @@ final class KachdEngine: ObservableObject {
         var request = URLRequest(url: url)
         request.httpMethod = method
         if path.hasPrefix("/api/v1/push/") { request.timeoutInterval = 12 }
+        if path == "/api/v1/dm-calls" { request.timeoutInterval = 5 }
         request.httpBody = body
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         if publicOrigin == nil {
