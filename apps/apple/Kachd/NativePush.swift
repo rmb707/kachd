@@ -107,14 +107,14 @@ import AppKit
                 detail = "Push is unavailable on this server. Alerts stay in the app."
                 return
             }
-            guard environment != nil else {
+            guard let environment else {
                 detail = "This build is not configured for Apple push."
                 return
             }
-            let providers = try await engine.rest("/api/v1/push/capabilities")
+            let providers = try await engine.rest("/api/v1/push/capabilities?apnsEnvironment=\(environment)")
             guard revision == id, binding == engine.pushBinding else { return }
             guard try providers[platform]?.decode(Bool.self) == true else {
-                detail = "Apple push is unavailable on this server."
+                detail = "Apple push is unavailable for this build on this server."
                 return
             }
             available = true

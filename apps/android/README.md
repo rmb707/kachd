@@ -20,6 +20,9 @@ For FCM, pass `-PKACHD_GOOGLE_SERVICES_FILE=/absolute/path/to/google-services.js
 to Gradle. Keep the file outside the checkout; it must contain an Android client for
 `com.kachd.app`. Only Firebase client configuration belongs here, never a service-account key.
 Without this property the app builds normally and Settings reports push as unconfigured.
+For a release that promises notifications, also pass `-PKACHD_REQUIRE_PUSH=true`
+to fail the build if the client configuration is missing. Verify the configured
+project matches the server before uploading.
 
 On a server advertising Android push, use Settings → Notifications → Push notifications.
 Firebase initialization requires opt-in. Consent is bound to the origin, account and session;

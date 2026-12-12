@@ -101,6 +101,15 @@ def check_project():
                     f"{name}: incorrect global accent")
             require(info.get("UIUserInterfaceStyle") == "Dark", f"{name}: incorrect launch appearance")
             require(info.get("UILaunchScreen", {}).get("UIColorName") == "LaunchBackground", f"{name}: missing launch color")
+            require(info.get("KACHD_APNS_ENVIRONMENT") == "$(KACHD_APNS_ENVIRONMENT)", f"{name}: missing APNs environment")
+            require(settings.get("CODE_SIGN_ENTITLEMENTS") == "$(KACHD_PUSH_FILE_$(KACHD_APNS_ENVIRONMENT))",
+                    f"{name}: push entitlements must be selected on the app target")
+            for environment in ("development", "production"):
+                path = settings.get(f"KACHD_PUSH_FILE_{environment}")
+                require(path == f"{name}Push.entitlements", f"{name}: missing {environment} push entitlements")
+                key = "aps-environment" if name == "KachdiOS" else "com.apple.developer.aps-environment"
+                require(plistlib.loads((APPLE / path).read_bytes()).get(key) == "$(KACHD_APNS_ENVIRONMENT)",
+                        f"{name}: APNs signature and Info.plist must use the same setting")
             require(info["CFBundleIdentifier"] == "$(PRODUCT_BUNDLE_IDENTIFIER)", "Incorrect bundle ID substitution")
             require(settings["PRODUCT_BUNDLE_IDENTIFIER"] == ("com.kachd.app" if name == "KachdiOS" else "com.kachd.desktop"), "Incorrect bundle ID")
     for file in (SWIFT / "Resources/Assets.xcassets").rglob("Contents.json"):
