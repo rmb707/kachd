@@ -58,3 +58,42 @@ physical device, after a cold start, after a permission change and after logout.
 ## Switching devices
 
 After enrollment, open a private chat and choose **Conversation devices**. A device already in the chat can approve the new device's code for future messages. **Transfer earlier messages** moves readable text separately using an encrypted file (up to 8 MiB) and 24 words. Neither step replaces the other. See [device approval and history](../../rust/crates/kachd-desktop/README.md#approve-a-new-device-for-a-private-conversation) and the [provider-free alert checks](../../docs/qa/KACHD-E2E.md#local-alerts-on-simulators-and-emulators).
+
+## Calls and sharing
+
+On a LiveKit-enabled server, choose **Voice call** or **Video call** from a DM,
+or open the controls for a joined voice channel. Starting or accepting a video
+invitation does not start your microphone, camera or screen capture. Use each
+control separately. Tap a participant’s camera or shared content to enlarge it.
+
+- **Mac:** use the macOS picker to choose one window or one display. Canceling
+  the picker does not select a default display.
+- **iPhone/iPad:** **Share app** shows Kachd, including any private messages you
+  open. It stops on backgrounding. This requires a physical device. The simulator
+  can receive video. App sharing uses ScreenCaptureKit on iOS 27 and later and
+  ReplayKit on earlier supported systems.
+- Screen sharing sends video, not device audio. The microphone is independent.
+  Dismissing the controls does **not** hang up: use the call indicator to return
+  and stop capture. A room may restrict publishing.
+
+### Local media check (Apple silicon, macOS 14.4+)
+
+With the Rust framework and Xcode dependencies built as above, run the following
+from `apps/apple`. Supply a **disposable** server with open registration and a
+fresh database on `http://127.0.0.1:18665` backed by local LiveKit advertising
+`ws://127.0.0.1:18780`. Do not use production data, provider keys or a tunnel.
+
+```sh
+Tests/build-call-check.sh
+python3 Tests/check-call.py --disposable
+```
+
+The check creates three users, exercises DM authorization, and links the Debug
+app’s actual media code. A second LiveKit participant decodes a generated camera
+pattern and a real capture of the test’s own window. It exercises independent
+stop/restart, mute, stale-room rejection and hangup. Frames are written under
+`rust/target/apple-call-check/`; discard the database and test output afterward.
+For a relay-only check, provision a loopback-only TURN server on UDP 18783 with
+user `kachdqa` and pipe its one-time password on stdin to the same command with
+`--relay`. With TURN stopped the relay-only run must fail before decoding frames.
+These checks do not test a hardware camera, microphone, picker UI or public TURN.

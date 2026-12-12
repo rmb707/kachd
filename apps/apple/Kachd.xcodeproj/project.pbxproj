@@ -9,6 +9,8 @@
 /* Begin PBXBuildFile section */
 		00E060642FC55D916938734D /* Protocol.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3248A79FF5DEBD7EEA763BC /* Protocol.swift */; };
 		0C8DA095DC7A914A4D98F53E /* KachdEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = A27B80E81A2EBE0F0A9D0830 /* KachdEngine.swift */; };
+		225C96F7DE360604E37B9D42 /* CallVideo.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3FC653DF7D42B6037C1510EC /* CallVideo.swift */; };
+		54DB8B652FEE3A815A987750 /* WindowShare.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC46AFF3FE895131C1C61629 /* WindowShare.swift */; };
 		121FD44078080249B8B0A604 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CEF01394A5D1E56096AFACCA /* SettingsView.swift */; };
 		23D9F4462F2F6916CFC08C4E /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = AEDB627643926063A3F1E768 /* Foundation.framework */; };
 		25C67625A4BDF04676BDD1A5 /* ChannelThreadView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 601AF8BAB442EFFBB17EE3CB /* ChannelThreadView.swift */; };
@@ -17,6 +19,8 @@
 		2F2575E754941D764480F528 /* KeychainStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 60D50A28E197E449705EEDD0 /* KeychainStore.swift */; };
 		2F545B6C12E2E0B84482701A /* MessagesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2A51D6027EBFA1F11390DF2 /* MessagesView.swift */; };
 		3A782D7A22E2EFDA6E3F6052 /* KachdEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = A27B80E81A2EBE0F0A9D0830 /* KachdEngine.swift */; };
+		185657202004B4359454B02A /* CallVideo.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3FC653DF7D42B6037C1510EC /* CallVideo.swift */; };
+		3AF49BB58D1A7FFFD9F5FA4E /* WindowShare.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC46AFF3FE895131C1C61629 /* WindowShare.swift */; };
 		3E9B063A4BFBDE09F8721443 /* MessagesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2A51D6027EBFA1F11390DF2 /* MessagesView.swift */; };
 		3F967E4CD331E5DD71C000E1 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CEF01394A5D1E56096AFACCA /* SettingsView.swift */; };
 		46435866516DDC50F4E2CCF3 /* Cocoa.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 410424E3F5FB3D5A42761F7B /* Cocoa.framework */; };
@@ -31,6 +35,7 @@
 		6A8889FF7861EAB19880EF00 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = DB5BD7A958C4C4A882132D82 /* Assets.xcassets */; };
 		745F2A91E0BA9BE9EAC4D838 /* SpaceGrotesk-OFL.txt in Resources */ = {isa = PBXBuildFile; fileRef = 7005F3AEC81098710D5C61EF /* SpaceGrotesk-OFL.txt */; };
 		76223AFAFF22B16CBB90A2AF /* MainShellView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 595096BE6997D6D4FE61A036 /* MainShellView.swift */; };
+		6BE3B9E07B50B134CF36FFEB /* CallVideoView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF5ECF1C554D00F5876EA662 /* CallVideoView.swift */; };
 		7A37A2A20026ADA3405F1FE2 /* SpaceGrotesk.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 24B1B2A604EF877AD5106B2A /* SpaceGrotesk.ttf */; };
 		7B908D9DB63713AF7E6E8313 /* NotificationsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = ED42218F756945FD1BE08D74 /* NotificationsView.swift */; };
 		92CED27E7BA0D798F74BE573 /* DmThreadView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 329A3F7146F58E037B243111 /* DmThreadView.swift */; };
@@ -52,6 +57,7 @@
 		DE90291DCC170FCEF2C72F82 /* KachdApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 472D7F42417E8A128C190285 /* KachdApp.swift */; };
 		378E92BE6561A506F0E52B0C /* NativePush.swift in Sources */ = {isa = PBXBuildFile; fileRef = DEA5204429B397D99755D5B7 /* NativePush.swift */; };
 		DF3BFCF915C1F17DA9CC9B41 /* MainShellView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 595096BE6997D6D4FE61A036 /* MainShellView.swift */; };
+		9BFE9BD0E7B5FC7E9EF142D3 /* CallVideoView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF5ECF1C554D00F5876EA662 /* CallVideoView.swift */; };
 		E8B4F729ECEC1CF9F872144F /* SignInView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2873354685EA8D8BAA375771 /* SignInView.swift */; };
 		ECCA136416125CE35F44A310 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = DB5BD7A958C4C4A882132D82 /* Assets.xcassets */; };
 		F2BF7A9529AB0555827234B8 /* CommunitiesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 62D4604F2A31703AE3B9C6AF /* CommunitiesView.swift */; };
@@ -72,12 +78,15 @@
 		472D7F42417E8A128C190285 /* KachdApp.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = KachdApp.swift; sourceTree = "<group>"; };
 		DEA5204429B397D99755D5B7 /* NativePush.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = NativePush.swift; sourceTree = "<group>"; };
 		595096BE6997D6D4FE61A036 /* MainShellView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = MainShellView.swift; sourceTree = "<group>"; };
+		BF5ECF1C554D00F5876EA662 /* CallVideoView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = CallVideoView.swift; sourceTree = "<group>"; };
 		601AF8BAB442EFFBB17EE3CB /* ChannelThreadView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ChannelThreadView.swift; sourceTree = "<group>"; };
 		60D50A28E197E449705EEDD0 /* KeychainStore.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = KeychainStore.swift; sourceTree = "<group>"; };
 		62D4604F2A31703AE3B9C6AF /* CommunitiesView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = CommunitiesView.swift; sourceTree = "<group>"; };
 		66E11D8E9F3FCAECDD4EA72A /* Theme.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
 		7005F3AEC81098710D5C61EF /* SpaceGrotesk-OFL.txt */ = {isa = PBXFileReference; includeInIndex = 1; path = "SpaceGrotesk-OFL.txt"; sourceTree = "<group>"; };
 		A27B80E81A2EBE0F0A9D0830 /* KachdEngine.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = KachdEngine.swift; sourceTree = "<group>"; };
+		3FC653DF7D42B6037C1510EC /* CallVideo.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = CallVideo.swift; sourceTree = "<group>"; };
+		CC46AFF3FE895131C1C61629 /* WindowShare.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = WindowShare.swift; sourceTree = "<group>"; };
 		A2A51D6027EBFA1F11390DF2 /* MessagesView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = MessagesView.swift; sourceTree = "<group>"; };
 		AEDB627643926063A3F1E768 /* Foundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Foundation.framework; path = System/Library/Frameworks/Foundation.framework; sourceTree = SDKROOT; };
 		C91C9B3C072A841F9D794483 /* KachdiOS.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = KachdiOS.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -131,6 +140,7 @@
 				F331A140DE90019C802E3159 /* ConversationDevices.swift */,
 				D40FFA20B21EFA818CE24039 /* HomeView.swift */,
 				595096BE6997D6D4FE61A036 /* MainShellView.swift */,
+				BF5ECF1C554D00F5876EA662 /* CallVideoView.swift */,
 				A2A51D6027EBFA1F11390DF2 /* MessagesView.swift */,
 				ED42218F756945FD1BE08D74 /* NotificationsView.swift */,
 				CEF01394A5D1E56096AFACCA /* SettingsView.swift */,
@@ -209,6 +219,8 @@
 			isa = PBXGroup;
 			children = (
 				A27B80E81A2EBE0F0A9D0830 /* KachdEngine.swift */,
+				3FC653DF7D42B6037C1510EC /* CallVideo.swift */,
+				CC46AFF3FE895131C1C61629 /* WindowShare.swift */,
 				60D50A28E197E449705EEDD0 /* KeychainStore.swift */,
 				D3248A79FF5DEBD7EEA763BC /* Protocol.swift */,
 			);
@@ -327,6 +339,8 @@
 				DE90291DCC170FCEF2C72F82 /* KachdApp.swift in Sources */,
 				378E92BE6561A506F0E52B0C /* NativePush.swift in Sources */,
 				0C8DA095DC7A914A4D98F53E /* KachdEngine.swift in Sources */,
+				225C96F7DE360604E37B9D42 /* CallVideo.swift in Sources */,
+				54DB8B652FEE3A815A987750 /* WindowShare.swift in Sources */,
 				B3EDFD3B3C290FFC29A69B3C /* KeychainStore.swift in Sources */,
 				9FB856E4DADC0E512B7B67D7 /* Protocol.swift in Sources */,
 				25C67625A4BDF04676BDD1A5 /* ChannelThreadView.swift in Sources */,
@@ -335,6 +349,7 @@
 				0B401D05F376A297181222E4 /* ConversationDevices.swift in Sources */,
 				69BC96EC885A55EF67D66AA9 /* HomeView.swift in Sources */,
 				DF3BFCF915C1F17DA9CC9B41 /* MainShellView.swift in Sources */,
+				9BFE9BD0E7B5FC7E9EF142D3 /* CallVideoView.swift in Sources */,
 				2F545B6C12E2E0B84482701A /* MessagesView.swift in Sources */,
 				7B908D9DB63713AF7E6E8313 /* NotificationsView.swift in Sources */,
 				3F967E4CD331E5DD71C000E1 /* SettingsView.swift in Sources */,
@@ -351,6 +366,8 @@
 				B6254E688185051A5B00391E /* KachdApp.swift in Sources */,
 				C7749E27B7B6A53EA86900E9 /* NativePush.swift in Sources */,
 				3A782D7A22E2EFDA6E3F6052 /* KachdEngine.swift in Sources */,
+				185657202004B4359454B02A /* CallVideo.swift in Sources */,
+				3AF49BB58D1A7FFFD9F5FA4E /* WindowShare.swift in Sources */,
 				2F2575E754941D764480F528 /* KeychainStore.swift in Sources */,
 				00E060642FC55D916938734D /* Protocol.swift in Sources */,
 				B32CA568E5482F5DDD3F3A75 /* ChannelThreadView.swift in Sources */,
@@ -359,6 +376,7 @@
 				7F2D9D67054A0638BBAD0891 /* ConversationDevices.swift in Sources */,
 				AC76B1B0E02A69435D39B618 /* HomeView.swift in Sources */,
 				76223AFAFF22B16CBB90A2AF /* MainShellView.swift in Sources */,
+				6BE3B9E07B50B134CF36FFEB /* CallVideoView.swift in Sources */,
 				3E9B063A4BFBDE09F8721443 /* MessagesView.swift in Sources */,
 				27DCD7DAB616827D116DCF0B /* NotificationsView.swift in Sources */,
 				121FD44078080249B8B0A604 /* SettingsView.swift in Sources */,

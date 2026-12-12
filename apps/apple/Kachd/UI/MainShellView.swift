@@ -190,6 +190,21 @@ struct MainShellView: View {
                     }
                 }
             }
+            .onChange(of: engine.activeCall?.id) { _, id in
+                if id != nil && !incomingCall { call = true }
+            }
+            #if os(iOS)
+            .onChange(of: phase) { _, next in
+                if next == .background { Task { await engine.video.stopSharing() } }
+            }
+            #else
+            .onDisappear {
+                // A closed window must not continue recording in a menu-only process.
+                if NSApp.windows.allSatisfy({ !$0.isVisible || !$0.canBecomeMain }) {
+                    Task { await engine.connectAudio(nil) }
+                }
+            }
+            #endif
             .onChange(of: engine.activeCall == nil && engine.voiceChannel == nil) { _, ended in
                 if ended { call = false }
             }
@@ -209,7 +224,7 @@ struct MainShellView: View {
     private var audioSheet: some View {
         SheetPage(title: engine.activeCall != nil ? "Call" : "Voice") {
             if let current = engine.activeCall {
-                Label { audioLabel } icon: { Image(systemName: "phone") }.font(KachdTheme.section)
+                Label { audioLabel } icon: { Image(systemName: current.video ? "video" : "phone") }.font(KachdTheme.section)
                 if incomingCall {
                     Button("Accept") {
                         engine.perform {
@@ -238,6 +253,7 @@ struct MainShellView: View {
 
     @ViewBuilder private var callAudio: some View {
         if engine.audioConnected {
+            CallVideoView(video: engine.video)
             Button(engine.microphoneOn ? "Mute microphone" : "Enable microphone", action: toggleMic)
                 .buttonStyle(KachdButtonStyle(.primary)).disabled(changingMicrophone || changingDeafen)
             Button(engine.deafened ? "Undeafen" : "Deafen", action: toggleDeafen)
@@ -254,7 +270,7 @@ struct MainShellView: View {
         if let current = engine.activeCall {
             let caller = callerName ?? "Call"
             if current.status == "ringing" {
-                return incomingCall ? "Incoming call · \(caller)" : "Calling \(caller)…"
+                return incomingCall ? (current.video ? "Video call · \(caller)" : "Incoming call · \(caller)") : "Calling \(caller)…"
             }
             return caller
         }
@@ -262,6 +278,7 @@ struct MainShellView: View {
     }
 
     @ViewBuilder private var audioLabel: some View {
+        CaptureBadge(video: engine.video)
         if let current = engine.activeCall, current.status == "active", let start = messageDate(current.startedAt) {
             HStack(spacing: 4) {
                 Text(audioTitle).lineLimit(1)
@@ -305,13 +322,14 @@ struct MainShellView: View {
                 if incomingCall {
                     try await engine.rest("/api/v1/dm-calls/\(current.id)/reject", method: "POST")
                 } else {
+                    await engine.connectAudio(nil)
+                    if engine.activeCall?.id == current.id { engine.activeCall = nil }
                     try await engine.mutate(.endDmCall(callId: current.id))
                     callFeedback += 1
                 }
                 if engine.activeCall?.id == current.id { engine.activeCall = nil }
             } else if let voice = engine.voiceChannel {
-                try await engine.mutate(.leaveVoiceChannel(channelId: voice.id))
-                if engine.voiceChannel?.id == voice.id { engine.voiceChannel = nil }
+                try await engine.toggleVoiceChannel(voice)
             }
             call = false
         }
@@ -360,7 +378,7 @@ struct MainShellView: View {
                         }
                         .buttonStyle(KachdButtonStyle(.ghost))
                         .padding(8)
-                        .accessibilityHint("Return to audio controls")
+                        .accessibilityHint("Return to call controls")
                     }
                 }
                 .tabItem { Label(destination.rawValue, systemImage: destination.symbol) }
@@ -820,7 +838,7 @@ struct MainShellView: View {
                             else { Image(systemName: incomingCall ? "phone" : "waveform").foregroundStyle(KachdTheme.inkMuted) }
                             audioLabel.font(KachdTheme.small.weight(.semibold))
                         }.frame(maxWidth: .infinity, minHeight: 30, alignment: .leading)
-                    }.buttonStyle(WorkspaceRowStyle(active: false)).help("Audio controls")
+                    }.buttonStyle(WorkspaceRowStyle(active: false)).help("Call controls")
                     if engine.audioConnected && !incomingCall {
                         let mic = engine.microphoneOn ? "Mute microphone" : "Enable microphone"
                         Button(action: toggleMic) {

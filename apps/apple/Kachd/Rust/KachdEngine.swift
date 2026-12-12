@@ -120,9 +120,29 @@ final class KachdEngine: ObservableObject {
     @Published private(set) var audioConnected = false
     @Published private(set) var microphoneOn = false
     @Published private(set) var audioError: String?
+    private(set) lazy var video: CallVideo = {
+        let video = CallVideo()
+        video.presenceChanged = { [weak self] room in
+            self?.perform { [weak self] in
+                guard let self, self.room === room, case let .channel(id) = self.audioTarget else { return }
+                try await self.updateVoiceMute(id, muted: !self.microphoneOn, deafened: self.deafened)
+            }
+        }
+        return video
+    }()
     private var room: Room?
     private lazy var audioDelegate = AudioRoomDelegate { [weak self] room in
         guard let self, self.room === room else { return }
+        if room.connectionState == .disconnected {
+            self.room = nil
+            self.audioConnected = false; self.microphoneOn = false
+            self.audioError = "Call disconnected. Try again."
+            Task { @MainActor in
+                if self.room == nil { await self.video.detach() }
+            }
+            return
+        }
+        self.video.refresh(room)
         self.applyDeafen(to: room)
     }
     private var audioRequest = UUID()
@@ -180,6 +200,7 @@ final class KachdEngine: ObservableObject {
         microphoneOn = false
         if target == nil { deafened = false }
         audioError = nil
+        await video.detach()
         await previous?.disconnect()
         guard let target, request == audioRequest, !Task.isCancelled else { return }
 
@@ -187,13 +208,16 @@ final class KachdEngine: ObservableObject {
         do {
             let access: LiveKitTokenResponse = try await rest("/api/v1/livekit/token", method: "POST",
                 body: JSONEncoder().encode(target.request)).decode()
+            guard request == audioRequest, !Task.isCancelled else { return }
             try await next.connect(url: access.url, token: access.token)
             guard request == audioRequest, !Task.isCancelled else { await next.disconnect(); return }
             if case let .channel(id) = target {
                 try await updateVoiceMute(id, muted: true, deafened: deafened)
             }
             guard request == audioRequest, !Task.isCancelled else { await next.disconnect(); return }
+            guard next.connectionState == .connected else { throw ClientFailure("The call disconnected.") }
             room = next
+            video.attach(next)
             applyDeafen(to: next)
             audioConnected = true
         } catch {
@@ -207,25 +231,26 @@ final class KachdEngine: ObservableObject {
         if enabled, !(await AVCaptureDevice.requestAccess(for: .audio)) {
             throw ClientFailure("Allow microphone access in system settings to speak.")
         }
-        let target = audioTarget
+        guard self.room === room, let target = audioTarget, !Task.isCancelled else { return }
         try await room.localParticipant.setMicrophone(enabled: enabled)
         guard self.room === room else { return }
         if case let .channel(id) = target {
             do { try await updateVoiceMute(id, muted: !enabled, deafened: deafened) }
             catch {
                 if enabled { _ = try? await room.localParticipant.setMicrophone(enabled: false) }
-                microphoneOn = false
+                if self.room === room { microphoneOn = false }
                 throw error
             }
         }
-        microphoneOn = enabled
+        if self.room === room { microphoneOn = enabled }
     }
 
     func toggleVoiceChannel(_ channel: ChannelInfo) async throws {
         let wasJoined = voiceChannel?.id == channel.id
         if let previous = voiceChannel {
-            try await mutate(.leaveVoiceChannel(channelId: previous.id))
             voiceChannel = nil
+            if audioTarget == nil { await connectAudio(nil) }
+            try await mutate(.leaveVoiceChannel(channelId: previous.id))
         }
         guard !wasJoined else { return }
         try await updateVoiceMute(channel.id, muted: true, deafened: deafened)
@@ -261,7 +286,7 @@ final class KachdEngine: ObservableObject {
 
     private func updateVoiceMute(_ id: String, muted: Bool, deafened: Bool) async throws {
         try await rest("/api/v1/voice/\(id)/join", method: "POST",
-                       body: JSONEncoder().encode(VoiceJoinRequest(muted: muted, deafened: deafened)))
+                       body: JSONEncoder().encode(VoiceJoinRequest(muted: muted, deafened: deafened, videoEnabled: audioTarget == .channel(id) && video.broadcasting)))
     }
 
     static let localOrigin = "http://127.0.0.1:8080"
@@ -542,13 +567,13 @@ final class KachdEngine: ObservableObject {
         NativePush.shared.forget()
         polling?.cancel()
         realtimeConnected = false
+        await connectAudio(nil)
         if let voiceChannel { _ = try? await call(.leaveVoiceChannel(channelId: voiceChannel.id)) }
         if let activeCall, audioTarget == .call(activeCall.id) { _ = try? await call(.endDmCall(callId: activeCall.id)) }
         var revocationFailed = false
         do { try await call(.logout) }
         catch is CancellationError { throw CancellationError() }
         catch { revocationFailed = true }
-        await connectAudio(nil)
         try KeychainStore.removeToken(origin)
         generation = UUID()
         await bridge.reset(generation)
@@ -612,14 +637,21 @@ final class KachdEngine: ObservableObject {
     }
 }
 
-private final class AudioRoomDelegate: NSObject, RoomDelegate, Sendable {
+final class AudioRoomDelegate: NSObject, RoomDelegate, Sendable {
     let refresh: @MainActor @Sendable (Room) -> Void
 
     init(refresh: @escaping @MainActor @Sendable (Room) -> Void) {
         self.refresh = refresh
     }
 
-    func room(_ room: Room, participant: RemoteParticipant, didSubscribeTrack publication: RemoteTrackPublication) {
-        Task { @MainActor in refresh(room) }
-    }
+    private func update(_ room: Room) { Task { @MainActor in refresh(room) } }
+    func room(_ room: Room, participant: RemoteParticipant, didSubscribeTrack publication: RemoteTrackPublication) { update(room) }
+    func room(_ room: Room, participant: RemoteParticipant, didUnsubscribeTrack publication: RemoteTrackPublication) { update(room) }
+    func room(_ room: Room, participant: RemoteParticipant, didUnpublishTrack publication: RemoteTrackPublication) { update(room) }
+    func room(_ room: Room, participant: LocalParticipant, didUnpublishTrack publication: LocalTrackPublication) { update(room) }
+    func room(_ room: Room, participant: LocalParticipant, didPublishTrack publication: LocalTrackPublication) { update(room) }
+    func room(_ room: Room, participantDidDisconnect participant: RemoteParticipant) { update(room) }
+    func room(_ room: Room, participant: Participant, trackPublication: TrackPublication, didUpdateIsMuted isMuted: Bool) { update(room) }
+    func room(_ room: Room, participant: Participant, didUpdatePermissions permissions: ParticipantPermissions) { update(room) }
+    func room(_ room: Room, didUpdateConnectionState connectionState: ConnectionState, from oldConnectionState: ConnectionState) { update(room) }
 }
