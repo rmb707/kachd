@@ -189,17 +189,26 @@ private struct DmThreadContent: View {
             } label: { Label("Conversation Actions", systemImage: "ellipsis.circle").labelStyle(.iconOnly) }
         }
         if engine.bootstrap?.capabilities.dmCalls == true, engine.bootstrap?.capabilities.livekitConfigured == true {
-            Button {
-                engine.perform {
-                    let result = try await engine.call(.startDmCall(conversationId: conversation.id, video: false))
-                    engine.activeCall = try (result["activeCall"] ?? result).decode()
-                }
+            Menu {
+                Button("Voice call", systemImage: "phone") { startCall(video: false) }
+                Button("Video call", systemImage: "video") { startCall(video: true) }
             } label: { Label("Start call", systemImage: "phone").labelStyle(.iconOnly) }
-                .buttonStyle(KachdButtonStyle(.ghost, iconOnly: true)).help("Start call")
+                .disabled(engine.activeCall != nil || startingCall).help("Start call")
         }
         if conversation.kind == "group" {
             Button { managing = true } label: { Label("Manage group", systemImage: "person.2").labelStyle(.iconOnly) }
                 .buttonStyle(KachdButtonStyle(.ghost, iconOnly: true)).help("Manage group")
+        }
+    }
+
+    @State private var startingCall = false
+    private func startCall(video: Bool) {
+        guard !startingCall, engine.activeCall == nil else { return }
+        startingCall = true
+        engine.perform {
+            defer { startingCall = false }
+            let result = try await engine.call(.startDmCall(conversationId: conversation.id, video: video))
+            engine.activeCall = try (result["activeCall"] ?? result).decode()
         }
     }
 
