@@ -14,6 +14,6 @@ Shared Rust client engine powering Kachd across iOS, macOS, Android, Windows, an
 
 ```sh
 cargo test --manifest-path ../../Cargo.toml -p kachd-client
-# Full client <-> server suite against PostgreSQL (see kachd-server/tests/client_e2e.rs):
-DATABASE_URL=postgres://USER:PASSWORD@127.0.0.1:5432/kachd_test cargo test --manifest-path ../../Cargo.toml -p kachd-server --test client_e2e
 ```
+
+For real PostgreSQL, WebSocket and OpenMLS tests, run the [cross-repository QA suite](../../../docs/qa/KACHD-E2E.md#real-native-client-and-server-checks). The server is a separate checkout, not a member of this workspace.

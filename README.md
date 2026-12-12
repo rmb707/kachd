@@ -56,6 +56,8 @@ cargo build --manifest-path rust/Cargo.toml -p kachd-desktop --release
 ./apps/android/build-rust-android.sh
 ```
 
+Run the [native client and server end-to-end checks](docs/qa/KACHD-E2E.md#real-native-client-and-server-checks) with disposable accounts on loopback.
+
 ## Self-Hosting
 
 Run your own server in one command with **[`rmb707/kachd-server`](https://github.com/rmb707/kachd-server)**:
