@@ -26,4 +26,4 @@ python3 apps/apple/validate_contracts.py
 
 ## Licensing
 
-Contributions to this repository are licensed under the **Apache License 2.0** (see [LICENSE](LICENSE) and [NOTICE](NOTICE)).
+Contributions to this repository are licensed under the **Apache 2.0 + NO CLAUDE License (ANC-1.0)** (see [LICENSE](LICENSE) and [NOTICE](NOTICE)).

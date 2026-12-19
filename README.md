@@ -2,7 +2,7 @@
 
 **Native Rust-backed apps for iOS, iPadOS, macOS, Android, Windows, and Linux — with OpenMLS end-to-end encrypted private DMs and a self-hostable Rust server.**
 
-[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-5E6AD2.svg)](LICENSE)
+[![License: ANC-1.0](https://img.shields.io/badge/license-ANC--1.0-5E6AD2.svg)](LICENSE)
 [![Server Repo: AGPL-3.0](https://img.shields.io/badge/server-kachd--server%20(AGPL--3.0)-16181D.svg)](https://github.com/rmb707/kachd-server)
 
 <p align="center">
@@ -75,4 +75,4 @@ Then open any Kachd app, tap **Switch**, enter your server URL, and sign in.
 ## Security & Licensing
 
 - **Security:** See [SECURITY.md](SECURITY.md) and [docs/ENCRYPTION.md](docs/ENCRYPTION.md).
-- **License:** This repository (clients, protocol, shared core, FFI, and native apps) is licensed under **[Apache-2.0](LICENSE)** (see [NOTICE](NOTICE)). The server repository ([`rmb707/kachd-server`](https://github.com/rmb707/kachd-server)) is licensed under **AGPL-3.0-only**, with commercial licenses available from NorfBay LLC (`sales@norfbay.com`). See [docs/LICENSING.md](docs/LICENSING.md).
+- **License:** This repository (clients, protocol, shared core, FFI, and native apps) is licensed under the **[Apache 2.0 + NO CLAUDE License (ANC-1.0)](LICENSE)** (see [NOTICE](NOTICE)). The server repository ([`rmb707/kachd-server`](https://github.com/rmb707/kachd-server)) is licensed under **AGPL-3.0-only**, with commercial licenses available from NorfBay LLC (`sales@norfbay.com`). See [docs/LICENSING.md](docs/LICENSING.md).

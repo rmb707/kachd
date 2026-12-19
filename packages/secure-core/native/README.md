@@ -13,7 +13,7 @@ first-enrollment ceremony (see [Enrollment](#enrollment)), which is neither an
 auth issuer nor automatic. App
 sending stays disabled until those layers exist (see [Known limits](#known-limits)).
 
-Licensed under **Apache-2.0** (see root `LICENSE` and `NOTICE`). Standalone crate with its own
+Licensed under **ANC-1.0** (Apache 2.0 + NO CLAUDE License) (see root `LICENSE` and `NOTICE`). Standalone crate with its own
 `[workspace]` and `Cargo.lock`.
 
 ## Build and test

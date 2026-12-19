@@ -4,7 +4,7 @@ version = "0.1.0"
 edition = "2021"
 rust-version = "1.91"
 publish = false
-license = "Apache-2.0"
+license = "LicenseRef-ANC-1.0"
 description = "Native MLS transaction engine over the secure-core spike (integration candidate, not audited)"
 
 # Standalone: not part of any repo-level Cargo workspace.
