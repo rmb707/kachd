@@ -6,7 +6,7 @@ edition.workspace = true
 rust-version = "1.91"
 publish.workspace = true
 authors.workspace = true
-license = "Apache-2.0"
+license = "LicenseRef-ANC-1.0"
 
 [dependencies]
 kachd-protocol.workspace = true
