@@ -7,7 +7,7 @@ It sits **outside** the audited MLS core (`docs/realign/ENCRYPTION-DESIGN.md`
 deletion operation. Keys live only in process memory and are gone at process
 exit.
 
-Licensed under **Apache-2.0** (see root `LICENSE` and `NOTICE`), the same license as
+Licensed under **ANC-1.0** (Apache 2.0 + NO CLAUDE License) (see root `LICENSE` and `NOTICE`), the same license as
 `packages/secure-core/spike`. It is a standalone crate (its own
 `[workspace]`) and is not linked into the spike.
 
