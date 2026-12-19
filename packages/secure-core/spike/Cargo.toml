@@ -3,7 +3,7 @@ name = "kachd-secure-core-spike"
 version = "0.0.0"
 edition = "2021"
 publish = false
-license = "Apache-2.0"
+license = "LicenseRef-ANC-1.0"
 description = "G0 confirmation-gate spike: OpenMLS 0.9 compiled to WASM (seed of packages/secure-core)"
 
 # Standalone: not part of any repo-level Cargo workspace.

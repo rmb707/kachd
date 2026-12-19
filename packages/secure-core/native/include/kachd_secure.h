@@ -2,7 +2,7 @@
  * kachd_secure: native MLS transaction engine over the secure-core spike
  * (OpenMLS 0.9). ABI version 1. Integration candidate; not audited.
  *
- * Licensed under the Apache License, Version 2.0 (see LICENSE).
+ * Licensed under the Apache 2.0 + NO CLAUDE License (ANC-1.0; see LICENSE).
  */
 #ifndef KACHD_SECURE_H
 #define KACHD_SECURE_H

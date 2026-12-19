@@ -2,7 +2,7 @@
  * kachd_legacy: read-only reader for legacy Kachd DM history
  * (format "webcrypto-x25519-aesgcm-v1"). ABI version 1.
  *
- * Licensed under the Apache License, Version 2.0 (see LICENSE).
+ * Licensed under the Apache 2.0 + NO CLAUDE License (ANC-1.0; see LICENSE).
  */
 #ifndef KACHD_LEGACY_H
 #define KACHD_LEGACY_H
